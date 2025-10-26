@@ -1,11 +1,12 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, constr
+from pydantic import BaseModel, constr, conint
 from typing import List, Optional
 from sqlalchemy.orm import Session
 from datetime import datetime, timedelta
 from app.core.deps import get_db
 from app.db.models import Ticket, SLAPolicy, Priority, TicketStatus, Category, User
 from uuid import UUID
+from app.db.models import TicketHistory
 
 router = APIRouter()
 
@@ -13,9 +14,13 @@ class TicketIn(BaseModel):
     subject: constr(min_length=5, max_length=200)
     body: constr(min_length=5)
     requester_id: str
-    priority_id: int
+    priority_id: conint (ge=1)
     category_id: Optional[int] = None
     sla_policy_id: Optional[int] = None
+
+class TicketStatusChange(BaseModel):
+    status_id: int
+    actor_id: UUID | None = None  # кто меняет статус (из фронта передаём свой user_id)
 
 class TicketOut(BaseModel):
     id: int
@@ -99,3 +104,26 @@ def delete_ticket(ticket_id: int, db: Session = Depends(get_db)):
     t = db.get(Ticket, ticket_id)
     if not t: raise HTTPException(404)
     db.delete(t); db.commit()
+
+@router.patch("/{ticket_id}/status", response_model=TicketOut)
+def change_status(ticket_id: int, payload: TicketStatusChange, db: Session = Depends(get_db)):
+    t = db.get(Ticket, ticket_id)
+    if not t: raise HTTPException(404)
+    if not db.get(TicketStatus, payload.status_id):
+        raise HTTPException(400, "status_id not found")
+
+    old = t.status_id
+    t.status_id = payload.status_id
+    t.updated_at = datetime.utcnow()
+
+    # история
+    db.add(TicketHistory(
+        ticket_id=ticket_id,
+        actor_id=payload.actor_id,
+        field="status_id",
+        old_value=str(old),
+        new_value=str(payload.status_id),
+        created_at=datetime.utcnow(),
+    ))
+    db.commit(); db.refresh(t)
+    return t
