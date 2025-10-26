@@ -1,0 +1,4 @@
+body { background-color: #f7f8fa; }
+.navbar-brand { font-weight: 600; }
+.badge-status { text-transform: uppercase; font-size: 0.75rem; }
+.table td, .table th { vertical-align: middle; }
