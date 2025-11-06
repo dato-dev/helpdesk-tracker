@@ -1,0 +1,28 @@
+services:
+  helpdesk-tracker-frontend:
+    container_name: helpdesk-tracker-frontend
+    ports:
+      - 8001:8001
+    image: helpdesk-tracker-frontend:1.0
+    depends_on:
+      - helpdesk-tracker-backend
+
+  helpdesk-tracker-backend:
+    container_name: helpdesk-tracker-backend
+    ports:
+      - 8000:8000
+    image: helpdesk-tracker-backend:1.0
+    depends_on:
+      - postgres
+    environment:
+      - DATABASE_URL=postgresql+psycopg://helpdesk:helpdesk@postgres:5432/helpdesk
+
+  postgres:
+    container_name: pg-helpdesk
+    environment:
+      - POSTGRES_DB=helpdesk
+      - POSTGRES_USER=helpdesk
+      - POSTGRES_PASSWORD=helpdesk
+    ports:
+      - 5432:5432
+    image: postgres:16

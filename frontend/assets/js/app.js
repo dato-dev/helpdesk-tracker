@@ -48,15 +48,48 @@ const Users = {
 
 const Tickets = {
   list: () => apiFetch('/api/v1/tickets/'),
-  get: (id) => apiFetch(`/api/v1/tickets/${id}`),
+  get:  (id) => apiFetch(`/api/v1/tickets/${id}`),
   create: (payload) => apiFetch('/api/v1/tickets/', { method: 'POST', body: JSON.stringify(payload) }),
+  changeStatus: (id, {status_id, actor_id}) =>
+    apiFetch(`/api/v1/tickets/${id}/status`, { method:'PATCH', body: JSON.stringify({ status_id, actor_id }) }),
 };
 
+const Statuses = {
+  list: () => apiFetch('/api/v1/statuses/'),
+  create: (payload) => apiFetch('/api/v1/statuses/', { method:'POST', body: JSON.stringify(payload) }),
+  update: (id, payload) => apiFetch(`/api/v1/statuses/${id}`, { method:'PUT', body: JSON.stringify(payload) }),
+  remove: (id) => apiFetch(`/api/v1/statuses/${id}`, { method:'DELETE' }),
+};
+
+const Comments = {
+  list: (ticketId) => apiFetch(`/api/v1/tickets/${ticketId}/comments`),
+  add:  (ticketId, payload) => apiFetch(`/api/v1/tickets/${ticketId}/comments`, { method:'POST', body: JSON.stringify(payload) }),
+  remove: (commentId) => apiFetch(`/api/v1/comments/${commentId}`, { method:'DELETE' }),
+};
+
+const Notifications = {
+  list: (status=null) => apiFetch(status ? `/api/v1/notifications?status=${encodeURIComponent(status)}` : '/api/v1/notifications'),
+};
+
+const UserRoles = {
+  list: (userId) => apiFetch(`/api/v1/users/${userId}/roles`),
+  add:  (userId, role_id) => apiFetch(`/api/v1/users/${userId}/roles`, { method:'POST', body: JSON.stringify({ role_id }) }),
+  remove:(userId, role_id) => apiFetch(`/api/v1/users/${userId}/roles/${role_id}`, { method:'DELETE' }),
+};
+
+// === UI helpers ===
 function qs(sel) { return document.querySelector(sel); }
 function setText(id, val) { const el = document.getElementById(id); if (el) el.textContent = val; }
 function formatDate(iso) { try { return new Date(iso).toLocaleString(); } catch { return iso; } }
 function badgeForStatusId(status_id) {
-  const map = { 1: ['new','secondary'], 2: ['in_progress','primary'], 3: ['pending','warning'], 4: ['resolved','success'], 5: ['closed','dark'] };
+  const map = {
+    1: ['new','secondary'],
+    2: ['in_progress','primary'],
+    3: ['pending','warning'],
+    4: ['resolved','success'],
+    5: ['closed','dark'],
+    6: ['blocked','danger'], // не теряем blocked
+  };
   const pair = map[status_id] || ['unknown','secondary'];
   return `<span class="badge bg-${pair[1]} text-uppercase">${pair[0]}</span>`;
 }
@@ -86,6 +119,7 @@ function renderNavbarAuth() {
   }
 }
 
+// === Pages ===
 async function initIndex() {
   renderNavbarAuth();
   try {
@@ -136,24 +170,16 @@ async function initTickets() {
 
 async function initTicketNew() {
   renderNavbarAuth();
-
-  const form = document.querySelector('#new-ticket-form');
-  if (!form) { console.warn('new-ticket-form not found'); return; }
+  const form = qs('#new-ticket-form');
+  if (!form) return;
 
   form.addEventListener('submit', async (ev) => {
     ev.preventDefault();
     try {
       const fd = new FormData(form);
-
-      // 1) достаём профиль (requester_id)
       const me = storage.profile;
-      if (!me || !me.id) {
-        alert('Требуется авторизация. Выполните вход.');
-        window.location.href = '/login.html';
-        return;
-      }
+      if (!me?.id) { alert('Требуется авторизация. Зайдите в систему.'); window.location.href='/login.html'; return; }
 
-      // 2) читаем и валидируем приоритет
       const priorityRaw = fd.get('priority_id');
       const priorityId = priorityRaw ? Number(priorityRaw) : NaN;
       if (!Number.isInteger(priorityId) || priorityId < 1 || priorityId > 4) {
@@ -161,7 +187,6 @@ async function initTicketNew() {
         return;
       }
 
-      // 3) формируем payload
       const payload = {
         subject: fd.get('subject'),
         body: fd.get('body'),
@@ -171,7 +196,6 @@ async function initTicketNew() {
         sla_policy_id: fd.get('sla_policy_id') ? Number(fd.get('sla_policy_id')) : null,
       };
 
-      console.log('POST /tickets payload', payload);
       const t = await Tickets.create(payload);
       window.location.href = `/ticket_view.html?id=${t.id}`;
     } catch (e) {
@@ -183,11 +207,14 @@ async function initTicketNew() {
 
 async function initTicketView() {
   renderNavbarAuth();
+
   const params = new URLSearchParams(window.location.search);
   const id = params.get('id');
   if (!id) return;
-  try {
-    const t = await Tickets.get(id);
+
+  const me = storage.profile || null;
+
+  const setTicketUI = (t) => {
     setText('tv-id', `#${t.id}`);
     setText('tv-subject', t.subject);
     qs('#tv-status').innerHTML = badgeForStatusId(t.status_id);
@@ -197,7 +224,80 @@ async function initTicketView() {
     setText('tv-requester', t.requester_id);
     setText('tv-category', t.category_id ?? '—');
     setText('tv-sla', t.sla_policy_id ?? '—');
-  } catch (e) { console.error(e); }
+  };
+
+  const renderComments = (items) => {
+    const list = qs('#comments-list');
+    if (!list) return;
+    if (!items.length) { list.innerHTML = `<div class="list-group-item text-muted">Комментариев пока нет</div>`; return; }
+    list.innerHTML = items.map(c => `
+      <div class="list-group-item">
+        <div class="d-flex justify-content-between align-items-start">
+          <div>
+            <div class="small text-muted">${formatDate(c.created_at)} • ${c.is_internal ? 'внутренний' : 'публичный'}</div>
+            <div class="mt-1">${(c.body ?? '').replace(/</g,'&lt;').replace(/>/g,'&gt;')}</div>
+          </div>
+          ${me && me.id === c.author_id ? `<button class="btn btn-sm btn-outline-danger" data-action="del-comment" data-id="${c.id}">Удалить</button>` : ''}
+        </div>
+      </div>`).join('');
+  };
+
+  const renderHistory = (items) => {
+    const list = qs('#history-list');
+    if (!list) return;
+    if (!items.length) { list.innerHTML = `<div class="list-group-item text-muted">История пуста</div>`; return; }
+    list.innerHTML = items.map(h => `
+      <div class="list-group-item small">
+        <div><strong>${formatDate(h.created_at)}</strong> — ${h.field}: ${h.old_value ?? '—'} → ${h.new_value ?? '—'}</div>
+      </div>`).join('');
+  };
+
+  try {
+    const t = await Tickets.get(id);
+    setTicketUI(t);
+
+    // кнопки статуса
+    document.querySelectorAll('[data-action="set-status"]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        if (!me?.id) { alert('Нужно войти.'); window.location.href = '/login.html'; return; }
+        const statusId = Number(btn.dataset.status);
+        try {
+          const updated = await Tickets.changeStatus(id, { status_id: statusId, actor_id: me.id });
+          setTicketUI(updated);
+          const hist = await apiFetch(`/api/v1/tickets/${id}/history`);
+          renderHistory(hist);
+        } catch (e) { alert('Не удалось сменить статус: ' + e.message); }
+      });
+    });
+
+    // комментарии
+    const comments = await Comments.list(id);
+    renderComments(comments);
+    qs('#comments-list')?.addEventListener('click', async (ev) => {
+      const el = ev.target.closest('[data-action="del-comment"]'); if (!el) return;
+      if (!confirm('Удалить комментарий?')) return;
+      await Comments.remove(el.dataset.id);
+      renderComments(await Comments.list(id));
+    });
+    qs('#comment-form')?.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      if (!me?.id) { alert('Нужно войти.'); window.location.href = '/login.html'; return; }
+      const fd = new FormData(ev.currentTarget);
+      const body = String(fd.get('body') || '').trim();
+      const is_internal = !!fd.get('is_internal');
+      if (!body) { alert('Введите текст'); return; }
+      await Comments.add(id, { author_id: me.id, body, is_internal });
+      ev.currentTarget.reset();
+      renderComments(await Comments.list(id));
+    });
+
+    // история
+    const hist = await apiFetch(`/api/v1/tickets/${id}/history`);
+    renderHistory(hist);
+
+  } catch (e) {
+    console.error(e);
+  }
 }
 
 async function initLogin() {
@@ -235,6 +335,106 @@ async function initRegister() {
   });
 }
 
+async function initStatuses() {
+  renderNavbarAuth();
+  const tbody = qs('#statuses-body');
+  const form = qs('#status-form');
+
+  const render = (items) => {
+    tbody.innerHTML = items.map(s => `
+      <tr>
+        <td>${s.id}</td><td>${s.code}</td><td>${s.name}</td>
+        <td class="text-end">
+          <button class="btn btn-sm btn-outline-primary" data-edit="${s.id}">Изм.</button>
+          <button class="btn btn-sm btn-outline-danger ms-1" data-del="${s.id}">Удалить</button>
+        </td>
+      </tr>`).join('');
+  };
+
+  let data = await Statuses.list(); render(data);
+
+  form?.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const fd = new FormData(form);
+    const code = String(fd.get('code')||'').trim();
+    const name = String(fd.get('name')||'').trim();
+    if (!code || !name) return alert('Заполните поля');
+    await Statuses.create({ code, name });
+    form.reset();
+    data = await Statuses.list(); render(data);
+  });
+
+  tbody?.addEventListener('click', async (ev) => {
+    const del = ev.target.closest('[data-del]'); const edit = ev.target.closest('[data-edit]');
+    if (del) {
+      if (!confirm('Удалить статус?')) return;
+      await Statuses.remove(del.dataset.del);
+      data = await Statuses.list(); render(data);
+    }
+    if (edit) {
+      const id = edit.dataset.edit;
+      const s = data.find(x => String(x.id) === String(id)); if (!s) return;
+      const name = prompt('Новое имя:', s.name); if (!name) return;
+      await Statuses.update(id, { code: s.code, name });
+      data = await Statuses.list(); render(data);
+    }
+  });
+}
+
+async function initNotifications() {
+  renderNavbarAuth();
+  const sel = qs('#nf-status');
+  const tbody = qs('#nf-body');
+
+  async function load() {
+    const status = sel?.value || '';
+    const items = await Notifications.list(status || null);
+    tbody.innerHTML = items.map(n => `
+      <tr>
+        <td>${n.id}</td>
+        <td>${n.ticket_id ?? '—'}</td>
+        <td>${n.channel}</td>
+        <td><code class="small">${(n.payload||'').slice(0,120)}</code></td>
+        <td>${n.status}</td>
+        <td>${n.error ?? '—'}</td>
+        <td class="text-nowrap">${formatDate(n.created_at)}</td>
+      </tr>`).join('');
+  }
+  sel?.addEventListener('change', load);
+  load();
+}
+
+async function initUserRoles() {
+  renderNavbarAuth();
+  const usersSel = qs('#ur-user'); const rolesSel = qs('#ur-role');
+  const tbody = qs('#ur-body'); const addBtn = qs('#ur-add');
+
+  const users = await Users.list();
+  usersSel.innerHTML = users.map(u => `<option value="${u.id}">${u.full_name} — ${u.email}</option>`).join('');
+
+  async function loadRoles() {
+    const uid = usersSel.value;
+    const list = await UserRoles.list(uid);
+    tbody.innerHTML = list.map(r => `
+      <tr>
+        <td>${uid}</td><td>${r.role_id}</td>
+        <td class="text-end"><button class="btn btn-sm btn-outline-danger" data-del="${r.role_id}">Удалить</button></td>
+      </tr>`).join('');
+  }
+
+  usersSel.addEventListener('change', loadRoles);
+  addBtn?.addEventListener('click', async () => {
+    const uid = usersSel.value; const rid = Number(rolesSel.value);
+    await UserRoles.add(uid, rid); await loadRoles();
+  });
+  tbody?.addEventListener('click', async (ev) => {
+    const del = ev.target.closest('[data-del]'); if (!del) return;
+    await UserRoles.remove(usersSel.value, del.dataset.del); await loadRoles();
+  });
+
+  loadRoles();
+}
+
 // Router
 window.addEventListener('DOMContentLoaded', () => {
   const page = document.body.dataset.page;
@@ -244,4 +444,7 @@ window.addEventListener('DOMContentLoaded', () => {
   if (page === 'ticket_view') initTicketView();
   if (page === 'login') initLogin();
   if (page === 'register') initRegister();
+  if (page === 'statuses') initStatuses();
+  if (page === 'notifications') initNotifications();
+  if (page === 'user_roles') initUserRoles();
 });
