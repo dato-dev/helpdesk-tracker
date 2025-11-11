@@ -347,18 +347,82 @@ body {
   animation: fadeIn 0.4s ease-out;
 }
 
-/* Responsive */
+/* Added styles for new dashboard components */
+
+/* Stat trend indicator */
+.stat-trend {
+  font-size: 0.875rem;
+  font-weight: 600;
+  margin-top: 0.5rem;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.stat-trend.positive {
+  color: var(--color-success);
+}
+
+.stat-trend.negative {
+  color: var(--color-danger);
+}
+
+.stat-trend.neutral {
+  color: var(--color-text-muted);
+}
+
+/* Chart containers */
+canvas {
+  max-height: 300px;
+}
+
+/* Enhanced list group for rankings */
+.list-group-flush .list-group-item {
+  border-left: none;
+  border-right: none;
+  border-radius: 0 !important;
+  margin-bottom: 0;
+  padding: 0.875rem 1rem;
+}
+
+.list-group-flush .list-group-item:first-child {
+  border-top: none;
+}
+
+.list-group-flush .list-group-item:last-child {
+  border-bottom: none;
+}
+
+/* Metric display cards */
+.display-4 {
+  font-size: 3rem;
+  line-height: 1.2;
+}
+
+/* Page header enhancements */
+.page-header h1 {
+  margin: 0;
+}
+
+/* Date range selector */
+#date-range {
+  min-width: 150px;
+  font-weight: 500;
+}
+
+/* Responsive adjustments */
 @media (max-width: 768px) {
-  .stat-value {
+  .display-4 {
     font-size: 2rem;
   }
 
-  .auth-card {
-    padding: 2rem;
+  .page-header {
+    flex-direction: column;
+    align-items: flex-start !important;
+    gap: 1rem;
   }
 
-  .table thead th,
-  .table td {
-    padding: 0.75rem 1rem;
+  .page-header h1 {
+    font-size: 1.5rem;
   }
 }
