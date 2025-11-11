@@ -9,10 +9,13 @@
 </head>
 <body data-page="index">
 
-<nav class="navbar navbar-expand-lg bg-body-tertiary">
+<nav class="navbar navbar-expand-lg">
   <div class="container">
     <a class="navbar-brand" href="/index.html">HelpDesk</a>
-    <div class="collapse navbar-collapse">
+    <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarContent">
+      <span class="navbar-toggler-icon"></span>
+    </button>
+    <div class="collapse navbar-collapse" id="navbarContent">
       <ul class="navbar-nav me-auto">
         <li class="nav-item"><a class="nav-link" href="/tickets.html">Тикеты</a></li>
         <li class="nav-item"><a class="nav-link" href="/ticket_new.html">Новый тикет</a></li>
@@ -25,25 +28,42 @@
   </div>
 </nav>
 
-
-
-<div class="container py-4">
-  <div class="row g-3 mb-4">
-    <div class="col-sm-6 col-lg-3"><div class="card h-100"><div class="card-body">
-      <div class="text-muted">Новые</div><div class="display-6" id="stat-new">0</div></div></div></div>
-    <div class="col-sm-6 col-lg-3"><div class="card h-100"><div class="card-body">
-      <div class="text-muted">В работе</div><div class="display-6" id="stat-inprogress">0</div></div></div></div>
-    <div class="col-sm-6 col-lg-3"><div class="card h-100"><div class="card-body">
-      <div class="text-muted">Просрочено SLA</div><div class="display-6" id="stat-overdue">0</div></div></div></div>
-    <div class="col-sm-6 col-lg-3"><div class="card h-100"><div class="card-body">
-      <div class="text-muted">Всего</div><div class="display-6" id="stat-total">0</div></div></div></div>
+<div class="container py-5">
+  <!-- Modern stats grid with improved cards -->
+  <div class="row g-4 mb-5">
+    <div class="col-sm-6 col-lg-3">
+      <div class="stat-card">
+        <div class="stat-label">Новые</div>
+        <div class="stat-value" id="stat-new">0</div>
+      </div>
+    </div>
+    <div class="col-sm-6 col-lg-3">
+      <div class="stat-card">
+        <div class="stat-label">В работе</div>
+        <div class="stat-value text-primary" id="stat-inprogress">0</div>
+      </div>
+    </div>
+    <div class="col-sm-6 col-lg-3">
+      <div class="stat-card">
+        <div class="stat-label">Просрочено SLA</div>
+        <div class="stat-value text-danger" id="stat-overdue">0</div>
+      </div>
+    </div>
+    <div class="col-sm-6 col-lg-3">
+      <div class="stat-card">
+        <div class="stat-label">Всего</div>
+        <div class="stat-value" id="stat-total">0</div>
+      </div>
+    </div>
   </div>
+  
+  <!-- Updated card design for recent tickets table -->
   <div class="card">
     <div class="card-header">Последние тикеты</div>
     <div class="card-body p-0">
       <div class="table-responsive">
         <table class="table table-hover mb-0">
-          <thead class="table-light"><tr><th>#</th><th>Тема</th><th>Статус</th><th>Приоритет</th><th>Создан</th></tr></thead>
+          <thead><tr><th>#</th><th>Тема</th><th>Статус</th><th>Приоритет</th><th>Создан</th></tr></thead>
           <tbody id="recent-tickets"></tbody>
         </table>
       </div>

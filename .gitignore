@@ -1,3 +1,11 @@
 venv
 python313
 .idea
+__pycache__
+__init__.py
+app/__pycache__
+core/__pycache__
+db/__pycache__
+migration/__pycache__
+migration/versions/__pycache__
+__pycache__

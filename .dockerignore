@@ -1,2 +1,8 @@
 venv
 python313
+app/__pycache__
+core/__pycache__
+db/__pycache__
+migration/__pycache__
+migration/versions/__pycache__
+__pycache__
