@@ -49,7 +49,7 @@ case $1 in
     docker build -f Dockerfile_frontend -t helpdesk-tracker-frontend:$3 . --no-cache
     check_error
     log_info "Build backend"
-    docker build -t helpdesk-tracker-backend:$3 . --no-cache
+    docker build -t helpdesk-tracker-backend:$3 .
     check_error
     ;;
   esac
