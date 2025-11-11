@@ -9,10 +9,13 @@
 </head>
 <body data-page="tickets">
 
-<nav class="navbar navbar-expand-lg bg-body-tertiary">
+<nav class="navbar navbar-expand-lg">
   <div class="container">
     <a class="navbar-brand" href="/index.html">HelpDesk</a>
-    <div class="collapse navbar-collapse">
+    <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarContent">
+      <span class="navbar-toggler-icon"></span>
+    </button>
+    <div class="collapse navbar-collapse" id="navbarContent">
       <ul class="navbar-nav me-auto">
         <li class="nav-item"><a class="nav-link" href="/tickets.html">Тикеты</a></li>
         <li class="nav-item"><a class="nav-link" href="/ticket_new.html">Новый тикет</a></li>
@@ -22,20 +25,33 @@
   </div>
 </nav>
 
-
-<div class="container py-4">
-  <div class="d-flex justify-content-between align-items-center mb-3">
-    <h1 class="h4">Тикеты</h1>
-    <a class="btn btn-primary" href="/ticket_new.html">Создать</a>
+<!-- Modern page header with improved layout -->
+<div class="container py-5">
+  <div class="page-header">
+    <div class="d-flex justify-content-between align-items-center">
+      <h1>Все тикеты</h1>
+      <a class="btn btn-primary" href="/ticket_new.html">
+        <span>+ Создать тикет</span>
+      </a>
+    </div>
   </div>
-  <form id="filter-form" class="row g-2 mb-3">
-    <div class="col-sm-6 col-md-4"><input type="search" name="q" class="form-control" placeholder="Поиск по теме/описанию" /></div>
-    <div class="col-sm-6 col-md-2"><button class="btn btn-outline-secondary w-100" type="submit">Фильтровать</button></div>
+  
+  <!-- Improved filter form -->
+  <form id="filter-form" class="mb-4">
+    <div class="row g-3">
+      <div class="col-md-8">
+        <input type="search" name="q" class="form-control" placeholder="🔍 Поиск по теме или описанию..." />
+      </div>
+      <div class="col-md-4">
+        <button class="btn btn-outline-secondary w-100" type="submit">Применить фильтр</button>
+      </div>
+    </div>
   </form>
+  
   <div class="card">
     <div class="table-responsive">
       <table class="table table-hover mb-0">
-        <thead class="table-light"><tr><th>#</th><th>Тема</th><th>Статус</th><th>Приоритет</th><th>Создан</th></tr></thead>
+        <thead><tr><th>#</th><th>Тема</th><th>Статус</th><th>Приоритет</th><th>Создан</th></tr></thead>
         <tbody id="tickets-body"></tbody>
       </table>
     </div>

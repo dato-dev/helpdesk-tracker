@@ -9,10 +9,13 @@
 </head>
 <body data-page="ticket_new">
 
-<nav class="navbar navbar-expand-lg bg-body-tertiary">
+<nav class="navbar navbar-expand-lg">
   <div class="container">
     <a class="navbar-brand" href="/index.html">HelpDesk</a>
-    <div class="collapse navbar-collapse">
+    <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarContent">
+      <span class="navbar-toggler-icon"></span>
+    </button>
+    <div class="collapse navbar-collapse" id="navbarContent">
       <ul class="navbar-nav me-auto">
         <li class="nav-item"><a class="nav-link" href="/tickets.html">Тикеты</a></li>
         <li class="nav-item"><a class="nav-link" href="/ticket_new.html">Новый тикет</a></li>
@@ -22,52 +25,59 @@
   </div>
 </nav>
 
-
-<div class="container py-4">
-  <h1 class="h4 mb-3">Создать тикет</h1>
-  <form id="new-ticket-form" class="card card-body">
-    <div class="mb-3">
-      <label class="form-label">Тема</label>
-      <input name="subject" class="form-control" required minlength="3" maxlength="200">
+<!-- Modern page layout with improved form design -->
+<div class="container py-5">
+  <div class="page-header">
+    <h1>Создать новый тикет</h1>
+  </div>
+  
+  <div class="card">
+    <div class="card-body">
+      <form id="new-ticket-form">
+        <div class="mb-4">
+          <label class="form-label">Тема</label>
+          <input name="subject" class="form-control" placeholder="Кратко опишите проблему" required minlength="3" maxlength="200">
+        </div>
+        <div class="mb-4">
+          <label class="form-label">Описание</label>
+          <textarea name="body" class="form-control" rows="6" placeholder="Подробное описание проблемы..." required></textarea>
+        </div>
+        <div class="row g-3 mb-4">
+          <div class="col-sm-4">
+            <label class="form-label">Приоритет</label>
+            <select name="priority_id" class="form-select">
+              <option value="1">Низкий</option>
+              <option value="2" selected>Средний</option>
+              <option value="3">Высокий</option>
+              <option value="4">Критичный</option>
+            </select>
+          </div>
+          <div class="col-sm-4">
+            <label class="form-label">Категория</label>
+            <select name="category_id" class="form-select">
+              <option value="1">Инцидент</option>
+              <option value="2">Запрос</option>
+              <option value="3">Доступ</option>
+              <option value="4">Оборудование</option>
+            </select>
+          </div>
+          <div class="col-sm-4">
+            <label class="form-label">Политика SLA</label>
+            <select name="sla_policy_id" class="form-select">
+              <option value="">Не выбрано</option>
+              <option value="1">Стандарт</option>
+              <option value="2">Высокий</option>
+              <option value="3">Критичный</option>
+            </select>
+          </div>
+        </div>
+        <div class="d-flex gap-2">
+          <button class="btn btn-primary" type="submit">Создать тикет</button>
+          <a class="btn btn-outline-secondary" href="/tickets.html">Отменить</a>
+        </div>
+      </form>
     </div>
-    <div class="mb-3">
-      <label class="form-label">Описание</label>
-      <textarea name="body" class="form-control" rows="5" required></textarea>
-    </div>
-    <div class="row g-3">
-      <div class="col-sm-4">
-        <label class="form-label">Приоритет</label>
-        <select name="priority_id" class="form-select">
-          <option value="1">low</option>
-          <option value="2" selected>medium</option>
-          <option value="3">high</option>
-          <option value="4">critical</option>
-        </select>
-      </div>
-      <div class="col-sm-4">
-        <label class="form-label">Категория</label>
-        <select name="category_id" class="form-select">
-          <option value="1">Инцидент</option>
-          <option value="2">Запрос</option>
-          <option value="3">Доступ</option>
-          <option value="4">Оборудование</option>
-        </select>
-      </div>
-      <div class="col-sm-4">
-        <label class="form-label">SLA</label>
-        <select name="sla_policy_id" class="form-select">
-          <option value="">—</option>
-          <option value="1">Стандарт</option>
-          <option value="2">Высокий</option>
-          <option value="3">Критичный</option>
-        </select>
-      </div>
-    </div>
-    <div class="mt-4 d-flex gap-2">
-      <button class="btn btn-primary" type="submit">Создать</button>
-      <a class="btn btn-outline-secondary" href="/tickets.html">Отмена</a>
-    </div>
-  </form>
+  </div>
 </div>
 
 <script src="/assets/js/app.js?v=8"></script>
