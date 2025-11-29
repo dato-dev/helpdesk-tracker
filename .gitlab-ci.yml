@@ -1,0 +1,54 @@
+stages:
+  - build-frontend
+  - build-backend
+  - deploy
+
+build-frontend:
+  stage: build-frontend
+  image: docker:28.4.0
+  services:
+    - name: docker:28.4.0-dind
+  variables:
+    DOCKER_TLS_CERTDIR: ""
+  before_script:
+    - echo $CI_REGISTRY_PASSWORD | docker login -u $CI_REGISTRY_USER $CI_REGISTRY --password-stdin
+  script:
+    - docker build -f Dockerfile_frontend -t $CI_REGISTRY_IMAGE/frontend:${CI_COMMIT_TAG} .
+    - docker push $CI_REGISTRY_IMAGE/frontend:${CI_COMMIT_TAG}
+  rules:
+  - if: '$CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/'
+    when: on_success
+  - when: never
+
+build-backend:
+  stage: build-backend
+  image: docker:28.4.0
+  services:
+    - name: docker:28.4.0-dind
+  variables:
+    DOCKER_TLS_CERTDIR: ""
+  before_script:
+    - echo $CI_REGISTRY_PASSWORD | docker login -u $CI_REGISTRY_USER $CI_REGISTRY --password-stdin
+  script:
+    - docker build -f Dockerfile -t $CI_REGISTRY_IMAGE/backend:${CI_COMMIT_TAG} .
+    - docker push $CI_REGISTRY_IMAGE/backend:${CI_COMMIT_TAG}
+  rules:
+  - if: '$CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/'
+    when: on_success
+  - when: never
+
+deploy:
+  stage: deploy
+  variables:
+    GIT_STRATEGY: none
+  tags:
+    - deploy
+  script:
+    - export IMAGE_TAG="$CI_COMMIT_TAG"
+    - docker login -u "$CI_REGISTRY_USER" -p "$CI_REGISTRY_PASSWORD" "$CI_REGISTRY"
+    - cd /opt/helpdesk-tracker
+    - docker compose -f docker-compose.yaml up -d
+  rules:
+  - if: '$CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/'
+    when: on_success
+  - when: never
