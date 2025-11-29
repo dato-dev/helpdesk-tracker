@@ -6,7 +6,7 @@ services:
       dockerfile: Dockerfile_frontend
     ports:
       - 8001:8001
-    image: helpdesk-tracker-frontend:v1.1.1
+    image: gitlab.abdullin.lab:5050/mpei/helpdesk-tracker/frontend:v1.1.2
     depends_on:
       - helpdesk-tracker-backend
 
@@ -17,7 +17,7 @@ services:
       dockerfile: Dockerfile
     ports:
       - 8000:8000
-    image: helpdesk-tracker-backend:v1.1.1
+    image: gitlab.abdullin.lab:5050/mpei/helpdesk-tracker/backend:v1.1.2
     depends_on:
       - postgres
     environment:
