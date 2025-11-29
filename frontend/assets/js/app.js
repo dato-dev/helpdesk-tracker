@@ -19,9 +19,20 @@ const storage = {
   set profile(v) {
     localStorage.setItem("profile", JSON.stringify(v))
   },
+  get roles() {
+    try {
+      return JSON.parse(localStorage.getItem("user_roles")) || []
+    } catch {
+      return []
+    }
+  },
+  set roles(v) {
+    localStorage.setItem("user_roles", JSON.stringify(v))
+  },
   clear() {
     localStorage.removeItem("access_token")
     localStorage.removeItem("profile")
+    localStorage.removeItem("user_roles")
   },
 }
 
@@ -54,7 +65,16 @@ const Auth = {
     try {
       const users = await Users.list()
       const me = users.find((u) => u.email.toLowerCase() === email.toLowerCase())
-      if (me) storage.profile = me
+      if (me) {
+        storage.profile = me
+        try {
+          const userRoles = await UserRoles.list(me.id)
+          storage.roles = userRoles
+        } catch (e) {
+          console.warn("cannot fetch user roles:", e.message)
+          storage.roles = []
+        }
+      }
     } catch (e) {
       console.warn("cannot fetch users after login:", e.message)
     }
@@ -136,9 +156,27 @@ function labelForPriorityId(id) {
   return map[id] || `#${id}`
 }
 
+function hasRole(roleId) {
+  const roles = storage.roles
+  return roles.some((r) => r.role_id === roleId)
+}
+
+function isAdmin() {
+  return hasRole(1)
+}
+
+function isAgent() {
+  return hasRole(2)
+}
+
+function isRegularUser() {
+  return hasRole(3) && !isAdmin() && !isAgent()
+}
+
 function renderNavbarAuth() {
   const navRight = qs("#nav-right")
   if (!navRight) return
+
   const prof = storage.profile
   if (storage.token && prof) {
     navRight.innerHTML = `
@@ -149,12 +187,54 @@ function renderNavbarAuth() {
       storage.clear()
       window.location.href = "/login.html"
     })
+
+    applyRoleBasedNavigation()
   } else {
     navRight.innerHTML = `
       <a class="btn btn-outline-primary me-2" href="/login.html">Войти</a>
       <a class="btn btn-primary" href="/register.html">Регистрация</a>
     `
   }
+}
+
+function applyRoleBasedNavigation() {
+  const navItems = document.querySelectorAll(".navbar-nav .nav-item")
+
+  navItems.forEach((item) => {
+    const link = item.querySelector(".nav-link")
+    if (!link) return
+
+    const href = link.getAttribute("href")
+
+    // Regular users (role_id: 3) can only see Tickets and New Ticket
+    if (isRegularUser()) {
+      if (href === "/tickets.html" || href === "/ticket_new.html") {
+        item.style.display = ""
+      } else {
+        item.style.display = "none"
+      }
+    }
+    // Agents (role_id: 2) can see everything except user roles management
+    else if (isAgent() && !isAdmin()) {
+      if (href === "/user_roles.html") {
+        item.style.display = "none"
+      } else {
+        item.style.display = ""
+      }
+    }
+    // Admins (role_id: 1) can see everything
+    else if (isAdmin()) {
+      item.style.display = ""
+    }
+    // If no roles assigned, show only tickets and new ticket
+    else {
+      if (href === "/tickets.html" || href === "/ticket_new.html") {
+        item.style.display = ""
+      } else {
+        item.style.display = "none"
+      }
+    }
+  })
 }
 
 // === Pages ===

@@ -46,10 +46,10 @@ case $1 in
       exit 1
     fi
     log_info "Build frontend"
-    docker build -f Dockerfile_frontend -t helpdesk-tracker-frontend:$3 . --no-cache
+    docker build -f Dockerfile_frontend -t gitlab.abdullin.lab:5050/mpei/helpdesk-tracker/frontend:$3 . --no-cache
     check_error
     log_info "Build backend"
-    docker build -t helpdesk-tracker-backend:$3 .
+    docker build -t gitlab.abdullin.lab:5050/mpei/helpdesk-tracker/backend:$3 .
     check_error
     ;;
   esac
