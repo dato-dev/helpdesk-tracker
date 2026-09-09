@@ -1,14 +1,36 @@
 services:
+  # Фронтенд раздаёт статику и проксирует /api на бэкенд: приложение и API
+  # оказываются на одном origin, поэтому CORS не нужен, а cookie сессии
+  # остаётся first-party (SEC-09, OPS-03).
   helpdesk-tracker-frontend:
     container_name: helpdesk-tracker-frontend
     build:
       context: .
       dockerfile: Dockerfile_frontend
     ports:
-      - 8001:8001
-    image: gitlab.abdullin.lab:5050/mpei/helpdesk-tracker/frontend:v1.1.2
+      - 8001:8080
+    image: dato1/helpdesk-tracker-frontend:v2.0.0
+    restart: unless-stopped
     depends_on:
       - helpdesk-tracker-backend
+
+  # Миграции выполняются отдельным одноразовым сервисом. Раньше их приходилось
+  # запускать вручную через docker exec, а затем ещё и накатывать migrate.sql и
+  # seed.sql через psql (DATA-01, DATA-03).
+  migrations:
+    container_name: helpdesk-migrations
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: dato1/helpdesk-tracker-backend:v2.0.0
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      - DATABASE_URL=postgresql+psycopg://helpdesk:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD не задан в .env}@postgres:5432/helpdesk
+      - JWT_SECRET=${JWT_SECRET:?JWT_SECRET не задан в .env}
+    command: ["alembic", "-c", "app/alembic.ini", "upgrade", "head"]
+    restart: "no"
 
   helpdesk-tracker-backend:
     container_name: helpdesk-tracker-backend
@@ -17,22 +39,62 @@ services:
       dockerfile: Dockerfile
     ports:
       - 8000:8000
-    image: gitlab.abdullin.lab:5050/mpei/helpdesk-tracker/backend:v1.1.2
+    image: dato1/helpdesk-tracker-backend:v2.0.0
     depends_on:
-      - postgres
+      postgres:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+      migrations:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    # Значения берутся из .env (см. .env.example). JWT_SECRET раньше не
+    # передавался вовсе, из-за чего приложение подписывало токены значением по
+    # умолчанию `change_me` (SEC-03). Теперь его отсутствие останавливает старт.
+    env_file:
+      - .env
     environment:
-      - DATABASE_URL=postgresql+psycopg://helpdesk:helpdesk@postgres:5432/helpdesk
+      # Внутри сети compose хост базы — имя сервиса, поэтому DATABASE_URL из
+      # .env (рассчитанный на localhost) переопределяется здесь.
+      - DATABASE_URL=postgresql+psycopg://helpdesk:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD не задан в .env}@postgres:5432/helpdesk
+      - JWT_SECRET=${JWT_SECRET:?JWT_SECRET не задан в .env}
+      # Внутри сети compose хост Valkey — имя сервиса.
+      - VALKEY_URL=redis://valkey:6379/0
+
+  # Хранилище состояния аутентификации: активные сессии, отозванные токены,
+  # счётчики попыток входа. Без него вход невозможен (SEC-06, SEC-07).
+  valkey:
+    container_name: valkey-helpdesk
+    image: valkey/valkey:8-alpine
+    command: ["valkey-server", "--save", "60", "1", "--appendonly", "no"]
+    ports:
+      - 127.0.0.1:6379:6379
+    volumes:
+      - valkey_data:/data
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
 
   postgres:
     container_name: pg-helpdesk
     environment:
       - POSTGRES_DB=helpdesk
       - POSTGRES_USER=helpdesk
-      - POSTGRES_PASSWORD=helpdesk
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?POSTGRES_PASSWORD не задан в .env}
     ports:
-      - 5432:5432
+      # Порт слушает только петлевой интерфейс: раньше база была доступна из
+      # сети с паролем helpdesk/helpdesk (SEC-13).
+      - 127.0.0.1:5432:5432
     image: postgres:16
     volumes:
       - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U helpdesk -d helpdesk"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
 volumes:
   db_data:
+  valkey_data:

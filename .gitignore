@@ -1,11 +1,62 @@
-venv
-python313
-.idea
-__pycache__
-__init__.py
-app/__pycache__
-core/__pycache__
-db/__pycache__
-migration/__pycache__
-migration/versions/__pycache__
-__pycache__
+# --- Python -----------------------------------------------------------------
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+build/
+dist/
+*.egg-info/
+
+# Каталог виртуального окружения.
+# ВАЖНО: здесь не должно быть `__init__.py` — прежнее правило игнорировало файлы
+# инициализации пакетов, из-за чего новый пакет молча не попадал в коммит
+# и сборка ломалась (OPS-05).
+.venv/
+venv/
+python313/
+
+# --- Секреты и локальная конфигурация ---------------------------------------
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+
+# --- Кэши инструментов ------------------------------------------------------
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+.hypothesis/
+
+# --- Отчёты безопасности (артефакты CI, не хранятся в репозитории) ----------
+bandit-report.json
+semgrep-report.json
+trivy-report.json
+checkov-report.json
+sbom*.json
+gitleaks-report.json
+
+# --- Frontend ---------------------------------------------------------------
+node_modules/
+web/dist/
+web/.vite/
+web/coverage/
+# Артефакты Playwright: отчёты, трассировки, скриншоты падений и сохранённое
+# состояние браузера с cookie сессии — последнее в репозиторий не должно
+# попадать ни при каких условиях.
+web/playwright-report/
+web/test-results/
+web/.playwright/
+web/e2e/.auth/
+*.tsbuildinfo
+
+# --- IDE и ОС ---------------------------------------------------------------
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

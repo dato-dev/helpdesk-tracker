@@ -1,0 +1,55 @@
+# Хуки выполняются до коммита. Тот же набор проверок запускается в CI (M6),
+# локальный прогон нужен, чтобы не узнавать о нарушении из упавшего пайплайна.
+default_language_version:
+  python: python3.14
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-added-large-files
+        args: [--maxkb=1024]
+      - id: check-merge-conflict
+      - id: check-toml
+      - id: check-yaml
+        args: [--allow-multiple-documents]
+      - id: detect-private-key
+      - id: end-of-file-fixer
+      - id: mixed-line-ending
+        args: [--fix=lf]
+      - id: trailing-whitespace
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.14.14
+    hooks:
+      - id: ruff-check
+        args: [--fix]
+      - id: ruff-format
+
+  # mypy запускается из окружения проекта, а не в изолированном venv хука:
+  # без установленного fastapi он считает все декораторы роутеров
+  # нетипизированными и выдаёт 36 ложных ошибок. Заодно локальный запуск
+  # гарантированно совпадает с тем, что выполнит CI.
+  - repo: local
+    hooks:
+      - id: mypy
+        name: mypy (strict)
+        entry: uv run mypy app tests
+        language: system
+        types: [python]
+        pass_filenames: false
+
+  # Статический анализ безопасности. Полный конвейер с заливкой в DefectDojo —
+  # в M6; здесь ранняя отсечка на стороне разработчика.
+  - repo: https://github.com/PyCQA/bandit
+    rev: 1.9.2
+    hooks:
+      - id: bandit
+        args: [-c, pyproject.toml]
+        additional_dependencies: ["bandit[toml]"]
+
+  - repo: https://github.com/Yelp/detect-secrets
+    rev: v1.5.0
+    hooks:
+      - id: detect-secrets
+        args: [--baseline, .secrets.baseline]

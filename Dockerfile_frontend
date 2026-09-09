@@ -1,11 +1,42 @@
-FROM python:3.13.9-slim
+# syntax=docker/dockerfile:1.7
+#
+# Сборка фронтенда (M7).
+#
+# Раньше здесь был `python -m http.server` поверх каталога со статическими
+# HTML: однопоточный отладочный сервер без кэширования, сжатия и заголовков
+# безопасности (OPS-03). Теперь приложение собирается Vite в статику и
+# раздаётся nginx.
 
-WORKDIR /
+FROM node:24-slim AS builder
 
-RUN mkdir /frontend
+# Версия pnpm фиксируется полем packageManager в package.json; corepack берёт
+# её оттуда и не зависит от того, что установлено в образе.
+RUN corepack enable
 
-COPY frontend /frontend
+WORKDIR /srv
 
-EXPOSE 8001
+# Зависимости ставятся отдельным слоем: правка исходников не инвалидирует их
+# установку.
+COPY web/package.json web/pnpm-lock.yaml web/pnpm-workspace.yaml ./
+RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
+    pnpm install --frozen-lockfile
 
-CMD ["python", "-m", "http.server", "8001", "-d", "/frontend"]
+COPY web/ ./
+
+# Проверка типов входит в сборку намеренно: изменение схемы ответа на бэкенде
+# без правки фронтенда обязано ронять сборку, а не всплывать в рантайме — это
+# и есть критерий готовности M7.
+RUN pnpm build
+
+
+# Образ nginx-unprivileged работает не от root и слушает 8080 (OPS-02).
+FROM nginxinc/nginx-unprivileged:1.29-alpine AS runtime
+
+COPY --from=builder /srv/dist /usr/share/nginx/html
+COPY web/nginx.conf /etc/nginx/conf.d/default.conf
+COPY web/security-headers.conf /etc/nginx/conf.d/security-headers.conf
+
+EXPOSE 8080
+
+HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
+    CMD wget --quiet --tries=1 --spider http://localhost:8080/ || exit 1

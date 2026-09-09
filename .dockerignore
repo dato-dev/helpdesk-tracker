@@ -1,8 +1,56 @@
-venv
-python313
-app/__pycache__
-core/__pycache__
-db/__pycache__
-migration/__pycache__
-migration/versions/__pycache__
-__pycache__
+# Всё, что не нужно в build context. Каталог .git раньше не исключался и
+# целиком попадал в контекст и в слои образа вместе с историей (OPS-04).
+.git/
+.github/
+.gitignore
+.gitlab-ci.yml
+.dockerignore
+
+# --- Секреты ----------------------------------------------------------------
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+
+# --- Python -----------------------------------------------------------------
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+python313/
+build/
+dist/
+*.egg-info/
+
+# --- Кэши и артефакты -------------------------------------------------------
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage*
+htmlcov/
+*-report.json
+sbom*.json
+
+# --- Frontend ---------------------------------------------------------------
+# Сам каталог web/ нужен сборке образа фронтенда; исключаются только артефакты.
+node_modules/
+web/node_modules/
+web/dist/
+web/.vite/
+web/coverage/
+web/playwright-report/
+web/test-results/
+frontend/
+
+# --- Разработка и документация ----------------------------------------------
+tests/
+docs/
+CLAUDE.md
+# README.md и LICENSE нужны сборке: на них ссылается pyproject.toml
+.pre-commit-config.yaml
+.secrets.baseline
+.idea/
+.vscode/
+.DS_Store
