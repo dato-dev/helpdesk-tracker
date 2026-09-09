@@ -75,7 +75,7 @@ class ConflictError(DomainError):
 class RuleViolationError(DomainError):
     """Запрос синтаксически корректен, но нарушает правило предметной области."""
 
-    status_code = status.HTTP_422_UNPROCESSABLE_ENTITY
+    status_code = status.HTTP_422_UNPROCESSABLE_CONTENT
     title = "Нарушено правило предметной области"
     problem_type = "rule-violation"
 
@@ -154,7 +154,7 @@ def register_exception_handlers(app: FastAPI) -> None:
         # расширения, а клиенту нужно знать, какое поле не прошло проверку.
         return _problem(
             request,
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             title="Ошибка валидации запроса",
             detail="Тело или параметры запроса не прошли проверку",
             problem_type="validation-error",

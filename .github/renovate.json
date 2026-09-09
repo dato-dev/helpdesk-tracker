@@ -1,0 +1,48 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended",
+    ":dependencyDashboard",
+    ":semanticCommitsDisabled"
+  ],
+  "timezone": "Europe/Moscow",
+  "schedule": ["before 6am on monday"],
+  "prConcurrentLimit": 5,
+  "labels": ["зависимости"],
+  "commitMessagePrefix": "",
+  "commitMessageAction": "Обновить",
+  "commitMessageTopic": "{{depName}}",
+  "vulnerabilityAlerts": {
+    "labels": ["зависимости", "безопасность"],
+    "schedule": null,
+    "prPriority": 10
+  },
+  "lockFileMaintenance": {
+    "enabled": true,
+    "schedule": ["before 6am on the first day of the month"]
+  },
+  "packageRules": [
+    {
+      "description": "Патчи и минорные версии — одним запросом: по отдельности они дают поток PR, который перестают читать",
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "мелкие обновления",
+      "automerge": false
+    },
+    {
+      "description": "Мажорные версии — каждая отдельно: они ломают совместимость, и разбирать их надо поодиночке",
+      "matchUpdateTypes": ["major"],
+      "groupName": null
+    },
+    {
+      "description": "Экшены GitHub закреплены точными версиями сознательно: состав проверок не должен меняться сам",
+      "matchManagers": ["github-actions"],
+      "groupName": "GitHub Actions",
+      "pinDigests": false
+    },
+    {
+      "description": "Версии сканеров закреплены в deploy/dd-push.sh и в конвейере: смена версии меняет состав находок, и это должно быть отдельным решением",
+      "matchPackageNames": ["semgrep", "bandit", "trivy", "gitleaks"],
+      "dependencyDashboardApproval": true
+    }
+  ]
+}

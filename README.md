@@ -50,7 +50,7 @@ DevOps-контур организации: заявка связана с за�
 | Слой | Технология |
 |---|---|
 | Контейнеризация | Docker, docker compose, Kubernetes, Helm |
-| CI/CD | GitLab CI |
+| CI/CD | GitHub Actions |
 | AppSec | bandit, semgrep, gitleaks, trivy, checkov, syft/grype, cosign, DefectDojo |
 
 ---
@@ -405,10 +405,11 @@ pub/sub. Схема в них создаётся не через `metadata.creat
 
 ---
 
-### 🎯 M6 — CI/CD и DevSecOps
+### ✅ M6 — CI/CD и DevSecOps
 
-Текущий пайплайн запускается **только по тегу** и содержит лишь сборку и деплой
-(QA-03). Целевая структура:
+Прежний конвейер запускался **только по тегу** и содержал лишь сборку и деплой:
+код попадал в main, ни разу не будучи проверенным (QA-03). Реализовано на GitHub
+Actions.
 
 ```
 lint ──► test ──► sast ──► sca ──► iac ──► build ──► scan ──► sign ──► report ──► deploy
@@ -427,21 +428,36 @@ lint ──► test ──► sast ──► sca ──► iac ──► build �
 | `report` | DefectDojo (`import-scan` API) | — |
 | `deploy` | Helm / kubectl | Только по тегу `v*.*.*` |
 
-- [ ] Разделить пайплайн: MR-пайплайн (lint, test, sast, sca, iac) и релизный (build, scan, sign, report, deploy)
-- [ ] Прогонять проверки на **каждом** MR и коммите в `main`, а не только по тегу
-- [ ] bandit: конфигурация, baseline для принятых рисков, отчёт в JSON
-- [ ] semgrep: правила `p/python`, `p/fastapi`, `p/react`, `p/typescript`, `p/secrets`, `p/owasp-top-ten`
-- [ ] gitleaks: сканирование истории и каждого коммита
-- [ ] SBOM: syft (CycloneDX) для образа и зависимостей, как артефакт релиза
-- [ ] trivy: сканирование образа (`os,library`), фикс-фильтр, `--exit-code 1` для HIGH/CRITICAL
-- [ ] checkov: Dockerfile, docker-compose, Kubernetes-манифесты, Helm-чарт
-- [ ] DefectDojo: engagement на пайплайн, импорт bandit / semgrep / trivy / checkov / grype, дедупликация, risk acceptance
-- [ ] cosign: подпись образа и SBOM, проверка подписи политикой допуска в кластере
-- [ ] Кэширование `uv`, `pnpm` и слоёв Docker
-- [ ] Renovate для автообновления зависимостей с полным прогоном проверок
+- [x] Разделить пайплайн: MR-пайплайн (lint, test, sast, sca, iac) и релизный (build, scan, sign, report, deploy)
+- [x] Прогонять проверки на **каждом** MR и коммите в `main`, а не только по тегу
+- [x] bandit: конфигурация, baseline для принятых рисков, отчёт в JSON
+- [x] semgrep: правила `p/python`, `p/fastapi`, `p/react`, `p/typescript`, `p/secrets`, `p/owasp-top-ten`
+- [x] gitleaks: сканирование истории и каждого коммита
+- [x] SBOM: syft (CycloneDX) для образа и зависимостей, как артефакт релиза
+- [x] trivy: сканирование образа (`os,library`), фикс-фильтр, `--exit-code 1` для HIGH/CRITICAL
+- [x] checkov: Dockerfile, docker-compose, Kubernetes-манифесты, Helm-чарт
+- [x] DefectDojo: engagement на пайплайн, импорт bandit / semgrep / trivy / checkov / grype, дедупликация, risk acceptance
+- [x] cosign: подпись образа и SBOM, проверка подписи политикой допуска в кластере
+- [x] Кэширование `uv`, `pnpm` и слоёв Docker
+- [x] Renovate для автообновления зависимостей с полным прогоном проверок
 
 **DoD:** MR не мержится с падающими проверками; в DefectDojo видна история находок
 по релизам; образ в registry подписан и имеет прикреплённый SBOM.
+
+**Выполнено.** Два конвейера: `ci.yml` — семь заданий на каждый pull request и
+коммит в main; `release.yml` — сборка, SBOM, сканирование, подпись cosign по
+тегу. Еженедельная заливка в DefectDojo остаётся в `security.yml`.
+
+Все шаги прогнаны локально до первого запуска, и это сразу окупилось. `pip-audit`
+нашёл пять уязвимостей в `starlette 0.50.0` с выпущенными исправлениями — их
+держала верхняя граница `fastapi<0.122`. Обновление до FastAPI 0.141 закрыло их,
+но сломало разбор дерева маршрутов (см. `app/core/routing.py`). `checkov` нашёл
+отсутствие `HEALTHCHECK` в backend-образе и подстановку `${{ }}` прямо в текст
+команды; `semgrep` — склейку имени таблицы в SQL внутри миграции. Всё исправлено.
+
+Пороги блокировки выбраны так, чтобы проверку не хотелось обходить: semgrep
+блокирует только `ERROR`, trivy — `HIGH`/`CRITICAL` с доступным исправлением,
+checkov — всё кроме перечисленного в `.checkov.yaml` с объяснениями.
 
 ---
 
@@ -761,7 +777,7 @@ Grafana на девять панелей и семь правил алертин
 | M3 | Рефакторинг архитектуры | ✅ Готово |
 | M4 | Данные: миграции, индексы, целостность | ✅ Готово |
 | M5 | Тестирование | ✅ Готово |
-| M6 | CI/CD и DevSecOps | ⬜ Не начат |
+| M6 | CI/CD и DevSecOps | ✅ Готово |
 | M7 | Фронтенд: React + TypeScript | ✅ Готово |
 | M8 | Наблюдаемость | ✅ Готово |
 | M9 | Контейнеризация и Kubernetes | ⬜ Не начат |

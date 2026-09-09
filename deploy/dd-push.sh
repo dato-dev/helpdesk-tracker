@@ -127,7 +127,7 @@ DD_SECRETS_ENGAGEMENT=${DD_SECRETS_ENGAGEMENT:-secrets}
 # рабочий ключ в трекер, чтобы потом вычищать его оттуда, — плохой размен.
 DD_GITLEAKS_REDACT=${DD_GITLEAKS_REDACT:-1}
 
-SERVICES_ALL="dato1/helpdesk-tracker-backend"
+SERVICES_ALL="backend frontend"
 TARGETS_DEFAULT="$SERVICES_ALL repo sast secrets"
 
 fail=0
@@ -424,7 +424,7 @@ scan_repo() {
 
 echo
 if [ "$need_trivy" = "1" ]; then
-	echo "Образы: $IMAGE_NAMESPACE/vulnscantg-*:$IMAGE_TAG   engagement: $DD_ENGAGEMENT"
+	echo "Образы: $IMAGE_NAMESPACE/helpdesk-tracker-*:$IMAGE_TAG   engagement: $DD_ENGAGEMENT"
 fi
 if [ "$need_trivy" = "1" ] && [ "$DD_SBOM" = "1" ]; then
 	if [ "$DD_SBOM_WITH_VULNS" = "1" ] && [ "$DD_SBOM_FORMAT" = "cyclonedx" ]; then

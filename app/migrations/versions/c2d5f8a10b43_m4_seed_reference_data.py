@@ -93,18 +93,30 @@ def upgrade() -> None:
 
     # Идентификаторы вставлены явно, поэтому счётчики последовательностей нужно
     # подвинуть: иначе первая вставка через API получит уже занятое значение.
-    for table in ("ticket_statuses", "categories", "sla_policies"):
-        connection.execute(
-            sa.text(
-                f"""
-                SELECT setval(
-                    pg_get_serial_sequence('{table}', 'id'),
-                    COALESCE((SELECT MAX(id) FROM {table}), 0) + 1,
-                    false
-                )
-                """
-            )
+    #
+    # Запросы выписаны по одному, а не собраны в цикле по именам таблиц: имя
+    # таблицы параметром не передаётся, и подстановка его в текст запроса —
+    # ровно тот приём, из-за которого возникают SQL-инъекции. Здесь значения
+    # были литералами, но отличить безопасный случай от опасного в обзоре
+    # нельзя, и статический анализ такое место отмечает справедливо.
+    connection.execute(
+        sa.text(
+            "SELECT setval(pg_get_serial_sequence('ticket_statuses', 'id'), "
+            "COALESCE((SELECT MAX(id) FROM ticket_statuses), 0) + 1, false)"
         )
+    )
+    connection.execute(
+        sa.text(
+            "SELECT setval(pg_get_serial_sequence('categories', 'id'), "
+            "COALESCE((SELECT MAX(id) FROM categories), 0) + 1, false)"
+        )
+    )
+    connection.execute(
+        sa.text(
+            "SELECT setval(pg_get_serial_sequence('sla_policies', 'id'), "
+            "COALESCE((SELECT MAX(id) FROM sla_policies), 0) + 1, false)"
+        )
+    )
 
 
 def downgrade() -> None:

@@ -7,7 +7,10 @@ license = { file = "LICENSE" }
 requires-python = ">=3.14"
 
 dependencies = [
-    "fastapi>=0.121,<0.122",
+    # Верхняя граница до 0.122 держала starlette на 0.50.x, где пять
+    # известных уязвимостей с выпущенными исправлениями (PYSEC-2026-161,
+    # 248, 249, 2280, 2281). С 0.141 ограничение снято.
+    "fastapi>=0.141,<0.142",
     "uvicorn[standard]>=0.38,<0.39",
     "pydantic>=2.12,<3",
     "pydantic-settings>=2.12,<3",

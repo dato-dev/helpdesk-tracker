@@ -1,0 +1,332 @@
+# Проверки, обязательные для слияния (QA-03).
+#
+# До M6 конвейер запускался только по тегу и содержал лишь сборку и деплой: код
+# попадал в main, ни разу не будучи проверенным, а тесты и линтеры прогонялись
+# руками. Здесь проверяется каждый pull request и каждый коммит в main.
+#
+# Задания разделены не по инструментам, а по тому, что ломается: упавший mypy и
+# упавший semgrep — разные проблемы с разными адресатами, и видеть их лучше по
+# отдельности. Ради этого приходится дублировать установку зависимостей, но
+# кэш uv и pnpm делает её дешёвой.
+
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# Права по умолчанию — только чтение своего кода. Ни одно задание здесь ничего
+# не публикует; публикацией занимается release.yml.
+permissions:
+  contents: read
+
+# Новый коммит в ветку отменяет предыдущий прогон: досматривать проверку
+# устаревшего кода незачем. Для main отмену не делаем — там каждый коммит
+# должен быть проверен.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # Та же версия, что в Dockerfile и в security.yml: расхождение означало бы,
+  # что CI проверяет не то окружение, которое собирается в образ.
+  UV_VERSION: "0.11.25"
+  # Обязательные переменные приложения. Импорт app.core.config валидирует
+  # окружение, поэтому без них не собираются даже тесты конфигурации.
+  DATABASE_URL: postgresql+psycopg://helpdesk:helpdesk@localhost:5432/helpdesk
+  JWT_SECRET: ci-only-secret-not-used-anywhere-else-0123456789
+  ENVIRONMENT: ci
+
+jobs:
+  # --------------------------------------------------------------- backend --
+  lint-backend:
+    name: Линт и типы (backend)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@v10.0.1
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+
+      - name: Установить зависимости
+        run: uv sync --locked --all-groups
+
+      - name: ruff — правила
+        run: uv run ruff check --output-format=github .
+
+      - name: ruff — форматирование
+        run: uv run ruff format --check .
+
+      - name: mypy --strict
+        run: uv run mypy app tests
+
+  test-backend:
+    name: Тесты (backend)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@v10.0.1
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+
+      - name: Установить зависимости
+        run: uv sync --locked --all-groups
+
+      # Интеграционные тесты поднимают PostgreSQL и Valkey через testcontainers;
+      # на раннере GitHub Docker уже есть, отдельный сервис не нужен.
+      - name: pytest с покрытием
+        run: uv run pytest --cov=app --cov-report=xml --cov-report=term
+
+      - name: Отчёт о покрытии
+        if: always()
+        uses: actions/upload-artifact@v7.0.1
+        with:
+          name: coverage-backend
+          path: coverage.xml
+          retention-days: 7
+          if-no-files-found: ignore
+
+  # -------------------------------------------------------------- frontend --
+  frontend:
+    name: Линт, типы и тесты (frontend)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Поставить pnpm
+        # Версия берётся из поля packageManager в web/package.json.
+        run: corepack enable && corepack prepare --activate
+
+      - uses: actions/setup-node@v7.0.0
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+
+      - name: Установить зависимости
+        # --frozen-lockfile: расхождение lock-файла с package.json должно
+        # ломать сборку, а не молча разрешаться установкой других версий.
+        run: pnpm install --frozen-lockfile
+
+      - name: eslint
+        run: pnpm lint
+
+      - name: tsc
+        run: pnpm typecheck
+
+      - name: vitest
+        run: pnpm test
+
+      - name: Сборка
+        run: pnpm build
+
+  # ---------------------------------------------------------------- схема ---
+  openapi-drift:
+    name: Схема OpenAPI не разошлась с кодом
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@v10.0.1
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+
+      - name: Установить зависимости
+        run: uv sync --locked --all-groups
+
+      # Из web/openapi.json генерируется клиент фронтенда. Если схема отстала,
+      # сборка проходит, а запросы в рантайме уходят не туда.
+      - name: Сверить web/openapi.json с приложением
+        run: |
+          uv run helpdesk export-openapi /tmp/openapi.current.json
+          if ! diff -q web/openapi.json /tmp/openapi.current.json >/dev/null; then
+            echo "::error file=web/openapi.json::Схема разошлась с кодом. Выполните: uv run helpdesk export-openapi web/openapi.json && pnpm --dir web api:generate"
+            diff -u web/openapi.json /tmp/openapi.current.json | head -60
+            exit 1
+          fi
+          echo "Схема совпадает"
+
+  # ----------------------------------------------------------------- SAST ---
+  sast:
+    name: SAST
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          # Вся история: gitleaks смотрит коммиты, а не рабочее дерево. С
+          # глубиной 1 секрет, добавленный и удалённый следующим коммитом,
+          # остался бы незамеченным, и отчёт выглядел бы как «чисто».
+          fetch-depth: 0
+
+      - uses: astral-sh/setup-uv@v10.0.1
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+
+      - name: bandit
+        run: |
+          uv run --group dev bandit -c pyproject.toml -r app -f json -o bandit.json --exit-zero
+          uv run --group dev bandit -c pyproject.toml -r app --severity-level medium
+
+      - name: semgrep
+        # Тот же набор правил, что в deploy/dd-push.sh: расхождение означало бы,
+        # что находки в конвейере и в DefectDojo не совпадают.
+        #
+        # Сканирование идёт один раз, а решение принимается по отчёту.
+        # Блокирует только severity ERROR: WARNING здесь — это в основном
+        # незашифрованный трафик к Valkey внутри кластерной сети и проба по
+        # loopback. Гасить их правками было бы подгонкой под инструмент, а
+        # блокировать слияние — приучать обходить проверку.
+        run: |
+          uvx --python 3.12 --from semgrep==1.176.1 semgrep scan \
+            --quiet --metrics=off \
+            --config p/python --config p/security-audit --config p/secrets \
+            --config p/trailofbits --config p/command-injection \
+            --config p/sql-injection --config p/insecure-transport \
+            --config p/fastapi \
+            --exclude '*.md' \
+            --json --output semgrep.json .
+
+      - name: Блокировать при severity ERROR
+        run: |
+          python3 - <<'PY'
+          import json, sys
+          report = json.load(open("semgrep.json"))
+          results = report.get("results", [])
+          errors = [r for r in results if r["extra"]["severity"] == "ERROR"]
+          warnings = len(results) - len(errors)
+          for finding in errors:
+              rule = finding["check_id"].rsplit(".", 1)[-1]
+              where = f'{finding["path"]}:{finding["start"]["line"]}'
+              print(f"::error file={finding['path']},line={finding['start']['line']}::{rule} — {where}")
+          print(f"semgrep: ERROR={len(errors)}, WARNING={warnings}")
+          sys.exit(1 if errors else 0)
+          PY
+
+      - name: gitleaks
+        env:
+          GITLEAKS_VERSION: "8.30.1"
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP"
+          base="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}"
+          file="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -sSLO "$base/$file"
+          curl -sSLO "$base/gitleaks_${GITLEAKS_VERSION}_checksums.txt"
+          # Бинарник из интернета получает доступ ко всей истории репозитория,
+          # поэтому проверяется по контрольной сумме.
+          grep " $file\$" "gitleaks_${GITLEAKS_VERSION}_checksums.txt" | sha256sum -c -
+          tar xzf "$file" gitleaks
+          cd "$GITHUB_WORKSPACE"
+          "$RUNNER_TEMP/gitleaks" git --no-banner --redact \
+            --report-format json --report-path gitleaks.json .
+
+      - name: Отчёты SAST
+        if: always()
+        uses: actions/upload-artifact@v7.0.1
+        with:
+          name: sast-reports
+          path: |
+            bandit.json
+            semgrep.json
+            gitleaks.json
+          retention-days: 7
+          if-no-files-found: ignore
+
+  # ------------------------------------------------------------------ SCA ---
+  sca:
+    name: Уязвимости зависимостей
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@v10.0.1
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+
+      - name: Зависимости Python
+        # Проверяются только рантайм-зависимости: уязвимость в линтере не
+        # попадает в образ и не должна блокировать слияние.
+        run: |
+          uv export --no-dev --no-emit-project --format requirements-txt > requirements.ci.txt
+          uvx --python 3.12 --from pip-audit pip-audit --strict -r requirements.ci.txt
+
+      - name: Поставить pnpm
+        run: corepack enable && corepack prepare --activate
+
+      - uses: actions/setup-node@v7.0.0
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+
+      - name: Зависимости фронтенда
+        working-directory: web
+        run: pnpm install --frozen-lockfile && pnpm audit --audit-level high --prod
+
+  # ------------------------------------------------------------------ IaC ---
+  iac:
+    name: Конфигурация инфраструктуры
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: hadolint — backend
+        uses: hadolint/hadolint-action@v3.5.0
+        with:
+          dockerfile: Dockerfile
+          failure-threshold: warning
+
+      - name: hadolint — frontend
+        uses: hadolint/hadolint-action@v3.5.0
+        with:
+          dockerfile: Dockerfile_frontend
+          failure-threshold: warning
+
+      - name: checkov
+        # Состав фреймворков и исключения — в .checkov.yaml рядом с
+        # объяснениями: держать их в командной строке значило бы, что решение
+        # «почему это не блокирует» живёт в истории правок конвейера.
+        run: |
+          uvx --python 3.12 --from checkov checkov \
+            --directory . --config-file .checkov.yaml \
+            --output cli --output json --output-file-path console,checkov.json
+
+      - name: Отчёт checkov
+        if: always()
+        uses: actions/upload-artifact@v7.0.1
+        with:
+          name: iac-reports
+          path: checkov.json
+          retention-days: 7
+          if-no-files-found: ignore

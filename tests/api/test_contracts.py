@@ -5,8 +5,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import pytest
-from fastapi.routing import APIRoute
 
+from app.core.routing import http_methods, iter_api_routes
 from app.main import app
 from tests.factories import STATUS_IDS
 
@@ -179,26 +179,22 @@ async def test_sla_deadlines_filled_on_create(client: AsyncClient, as_user: dict
 def test_all_routes_have_operation_id() -> None:
     """Стабильные operationId нужны генератору клиента фронтенда (M7)."""
     missing = [
-        f"{sorted(route.methods)} {route.path}"
-        for route in app.routes
-        if isinstance(route, APIRoute) and not route.operation_id
+        f"{sorted(http_methods(route))} {path}"
+        for path, route in iter_api_routes(app)
+        if not route.operation_id
     ]
     assert not missing, f"без operation_id: {missing}"
 
 
 def test_operation_ids_are_unique() -> None:
     """Совпадающие operationId ломают генерацию клиента."""
-    ids = [
-        route.operation_id
-        for route in app.routes
-        if isinstance(route, APIRoute) and route.operation_id
-    ]
+    ids = [route.operation_id for _path, route in iter_api_routes(app) if route.operation_id]
     assert len(ids) == len(set(ids))
 
 
 def test_no_router_declares_nested_prefix() -> None:
     """Все пути начинаются с /api/v1 или являются служебными (ARCH-09)."""
-    paths = {route.path for route in app.routes if isinstance(route, APIRoute)}
+    paths = {path for path, _route in iter_api_routes(app)}
     # Служебные пути версии не имеют намеренно: их адреса зашиты в манифесты
     # Kubernetes и в конфигурацию Prometheus, и менять их с версией API нельзя.
     stray = {p for p in paths if not p.startswith(("/api/v1/", "/health", "/metrics"))}

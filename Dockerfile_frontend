@@ -41,5 +41,8 @@ EXPOSE 8080
 # Адрес 127.0.0.1, а не localhost: nginx слушает только IPv4, тогда как
 # localhost внутри контейнера резолвится в ::1 — проба по имени отказывала
 # всегда, и контейнер вечно числился unhealthy.
+# JSON-форма, а не строка: в строке команду выполняет shell, а его в
+# distroless-образах может не быть. `|| exit 1` не нужен — wget и так
+# возвращает ненулевой код при неудаче.
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
-    CMD wget --quiet --tries=1 --spider http://127.0.0.1:8080/ || exit 1
+    CMD ["wget", "--quiet", "--tries=1", "--spider", "http://127.0.0.1:8080/"]

@@ -12,9 +12,9 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import pytest
-from fastapi.routing import APIRoute
 from jsonschema import Draft202012Validator
 
+from app.core.routing import http_methods, iter_api_routes
 from app.main import app
 
 if TYPE_CHECKING:
@@ -110,9 +110,7 @@ def test_routes_and_schema_agree() -> None:
         if method in {"get", "post", "put", "patch", "delete"}
     )
     declared = sum(
-        len({m for m in route.methods if m not in {"HEAD", "OPTIONS"}})
-        for route in app.routes
-        if isinstance(route, APIRoute) and route.include_in_schema
+        len(http_methods(route)) for _path, route in iter_api_routes(app) if route.include_in_schema
     )
     assert documented == declared
 

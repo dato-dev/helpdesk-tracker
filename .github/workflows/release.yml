@@ -1,0 +1,207 @@
+# Сборка и публикация релиза.
+#
+# Запускается по тегу vX.Y.Z. Всё, что до тега, уже проверено в ci.yml на
+# каждом pull request — здесь остаются шаги, которые имеет смысл делать один
+# раз на релиз: сборка, SBOM, сканирование образа, подпись.
+#
+# Публикация идёт в GitHub Container Registry: он даёт OIDC-токен для cosign,
+# и подпись обходится без хранения ключа. Хранимый ключ в секретах репозитория
+# означал бы, что скомпрометированный секрет позволяет подписать что угодно.
+
+name: release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+  # Без входных параметров: они позволяли бы влиять на результат сборки извне
+  # (CKV_GHA_7). Тег для ручного запуска выбирается как ref рабочего процесса.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  REGISTRY: ghcr.io
+  UV_VERSION: "0.11.25"
+
+jobs:
+  verify:
+    name: Проверки перед публикацией
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@v10.0.1
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+
+      - name: Установить зависимости
+        run: uv sync --locked --all-groups
+
+      # Тег может указывать на коммит, не проходивший pull request. Полагаться
+      # на то, что проверки «где-то раньше» были зелёными, нельзя.
+      - name: Линт, типы, тесты
+        env:
+          DATABASE_URL: postgresql+psycopg://helpdesk:helpdesk@localhost:5432/helpdesk
+          JWT_SECRET: ci-only-secret-not-used-anywhere-else-0123456789
+          ENVIRONMENT: ci
+        run: |
+          uv run ruff check .
+          uv run ruff format --check .
+          uv run mypy app tests
+          uv run pytest -q
+
+  publish:
+    name: Собрать, просканировать и подписать
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      # Публикация образа в GHCR.
+      packages: write
+      # OIDC-токен для keyless-подписи cosign.
+      id-token: write
+    strategy:
+      # fail-fast выключен намеренно: если сломался один образ, про второй
+      # тоже нужно знать сразу, а не на следующем прогоне.
+      fail-fast: false
+      matrix:
+        include:
+          - service: backend
+            dockerfile: Dockerfile
+          - service: frontend
+            dockerfile: Dockerfile_frontend
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Определить тег
+        id: meta
+        # Значения приходят через env, а не подставляются в текст команды:
+        # ${{ }} раскрывается ДО того, как строку увидит shell, поэтому ref со
+        # спецсимволами стал бы частью команды. Через переменную это остаётся
+        # данными.
+        env:
+          REF_NAME: ${{ github.ref_name }}
+          OWNER: ${{ github.repository_owner }}
+          SERVICE: ${{ matrix.service }}
+        run: |
+          tag="$REF_NAME"
+          image="${REGISTRY}/${OWNER}/helpdesk-tracker-${SERVICE}"
+          # Имя владельца в GHCR должно быть в нижнем регистре.
+          image=$(printf '%s' "$image" | tr '[:upper:]' '[:lower:]')
+          {
+            echo "tag=$tag"
+            echo "image=$image"
+            echo "ref=$image:$tag"
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v4.3.0
+
+      - uses: docker/login-action@v4.6.0
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Собрать и опубликовать
+        id: build
+        uses: docker/build-push-action@v7.3.0
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          push: true
+          tags: |
+            ${{ steps.meta.outputs.ref }}
+            ${{ steps.meta.outputs.image }}:latest
+          # Кэш слоёв между прогонами: без него каждая сборка ставит
+          # зависимости заново.
+          cache-from: type=gha,scope=${{ matrix.service }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.service }}
+          provenance: true
+          sbom: false
+
+      - name: SBOM (CycloneDX)
+        uses: anchore/sbom-action@v0.24.2
+        with:
+          image: ${{ steps.meta.outputs.ref }}
+          format: cyclonedx-json
+          output-file: sbom-${{ matrix.service }}.cdx.json
+          upload-artifact: false
+
+      - name: Сканировать образ
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: ${{ steps.meta.outputs.ref }}
+          format: json
+          output: trivy-${{ matrix.service }}.json
+          scanners: vuln,secret,misconfig
+          severity: HIGH,CRITICAL
+          # Только то, что можно починить: уязвимость без выпущенного
+          # исправления блокирует релиз, ничего не давая взамен.
+          ignore-unfixed: true
+          # Отчёт нужен целиком, поэтому шаг не падает здесь; решение
+          # принимает следующий.
+          exit-code: "0"
+
+      - name: Блокировать релиз при HIGH и CRITICAL
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: ${{ steps.meta.outputs.ref }}
+          format: table
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+
+      - uses: sigstore/cosign-installer@v4.1.2
+
+      - name: Подписать образ и приложить SBOM
+        # Keyless: подпись привязана к OIDC-удостоверению рабочего процесса, и
+        # хранить приватный ключ в секретах не нужно.
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+          IMAGE: ${{ steps.meta.outputs.image }}
+          SERVICE: ${{ matrix.service }}
+        run: |
+          set -eu
+          # Подписывается дайджест, а не тег: тег можно переставить на другой
+          # образ, дайджест — нет.
+          ref="${IMAGE}@${DIGEST}"
+          cosign sign --yes "$ref"
+          cosign attest --yes --predicate "sbom-${SERVICE}.cdx.json" \
+            --type cyclonedx "$ref"
+
+      - name: Проверить, что подпись читается
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+          IMAGE: ${{ steps.meta.outputs.image }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -eu
+          cosign verify \
+            --certificate-identity-regexp "^https://github\.com/${REPOSITORY}/" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            "${IMAGE}@${DIGEST}" > /dev/null
+          echo "Подпись подтверждена"
+
+      - name: Артефакты релиза
+        if: always()
+        uses: actions/upload-artifact@v7.0.1
+        with:
+          name: release-${{ matrix.service }}
+          path: |
+            sbom-${{ matrix.service }}.cdx.json
+            trivy-${{ matrix.service }}.json
+          retention-days: 30
+          if-no-files-found: ignore

@@ -9,9 +9,9 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import pytest
-from fastapi.routing import APIRoute
 
 from app.core.deps import get_current_user, get_current_user_for_stream
+from app.core.routing import http_methods, iter_api_routes
 from app.main import app
 
 if TYPE_CHECKING:
@@ -41,10 +41,8 @@ PUBLIC_ROUTES = {
 def _all_routes() -> list[tuple[str, str]]:
     """Собрать пары «метод, путь» по всем маршрутам приложения."""
     routes: list[tuple[str, str]] = []
-    for route in app.routes:
-        if not isinstance(route, APIRoute):
-            continue
-        routes.extend((method, route.path) for method in sorted(route.methods) if method != "HEAD")
+    for path, route in iter_api_routes(app):
+        routes.extend((method, path) for method in sorted(http_methods(route)))
     return routes
 
 
@@ -70,7 +68,9 @@ async def test_route_declares_authentication(method: str, path: str) -> None:
     который вернул бы 404 или 422 раньше, чем дошёл бы до авторизации.
     """
     route = next(
-        r for r in app.routes if isinstance(r, APIRoute) and r.path == path and method in r.methods
+        r
+        for full_path, r in iter_api_routes(app)
+        if full_path == path and method in http_methods(r)
     )
     calls = {dependency.call for dependency in route.dependant.dependencies}
     nested = {

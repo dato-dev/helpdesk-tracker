@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import time
 import uuid
+from functools import lru_cache
 from typing import TYPE_CHECKING
 
 from fastapi.middleware.cors import CORSMiddleware
@@ -13,8 +14,10 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from app.core import metrics
 from app.core.config import settings
 from app.core.context import request_context
+from app.core.routing import build_endpoint_index, match_endpoint
 
 if TYPE_CHECKING:
+    import re
     from collections.abc import Awaitable, Callable
 
     from fastapi import FastAPI
@@ -34,14 +37,24 @@ def _endpoint_label(request: Request) -> str:
     Именно шаблон, а не фактический путь: ``/api/v1/tickets/{ticket_id}`` даёт
     один временной ряд, тогда как ``/api/v1/tickets/17`` заводил бы отдельный
     ряд на каждую заявку и разносил бы хранилище метрик.
+
+    ``scope["route"].path`` для этого не годится: с FastAPI 0.141 он содержит
+    путь внутри роутера, без префикса включения, поэтому все списочные
+    эндпоинты получили бы общую метку ``/``. Соответствие берётся из индекса,
+    собранного обходом дерева маршрутов (см. app.core.routing).
     """
-    route = request.scope.get("route")
-    path = getattr(route, "path", None)
-    if isinstance(path, str):
-        return path
+    matched = match_endpoint(_endpoint_index(request.app), request.url.path)
+    if matched is not None:
+        return matched
     # Запрос не совпал ни с одним маршрутом: сводим все такие в одну метку,
     # иначе сканер путей создаст ряд на каждый несуществующий URL.
     return "unmatched"
+
+
+@lru_cache(maxsize=4)
+def _endpoint_index(app: FastAPI) -> list[tuple[re.Pattern[str], str]]:
+    """Индекс шаблонов маршрутов; строится один раз на приложение."""
+    return build_endpoint_index(app)
 
 
 class RequestContextMiddleware(BaseHTTPMiddleware):
