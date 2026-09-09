@@ -1,7 +1,54 @@
+# Полноценный конвейер (линтеры, тесты, SAST/SCA, DefectDojo) — задача M6.
+# Здесь пока только сборка по тегу плюс проверки, без которых теряет смысл M7:
+# сгенерированный клиент фронтенда обязан соответствовать схеме бэкенда.
+
 stages:
+  - verify
   - build-frontend
   - build-backend
   - deploy
+
+# --- Проверки M7 ------------------------------------------------------------ #
+
+# Схема OpenAPI лежит в репозитории и служит входом генератора клиента. Если
+# бэкенд изменился, а схему не выгрузили, расхождение всплыло бы только в
+# рантайме — здесь оно роняет конвейер.
+openapi-schema-current:
+  stage: verify
+  image: ghcr.io/astral-sh/uv:0.11.25-python3.14-trixie-slim
+  variables:
+    # Экспорт схемы поднимает приложение, а оно валидирует конфигурацию на
+    # импорте. Значения заведомо нерабочие: ни к базе, ни к Valkey обращения нет.
+    ENVIRONMENT: ci
+    DATABASE_URL: postgresql+psycopg://helpdesk:ci@localhost:5432/helpdesk
+    VALKEY_URL: redis://localhost:6379/0
+  script:
+    - uv sync --locked --no-dev
+    - uv run helpdesk export-openapi web/openapi.json
+    - git diff --exit-code -- web/openapi.json
+  before_script:
+    - export JWT_SECRET="$(python -c 'import secrets; print(secrets.token_urlsafe(48))')"
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH'
+
+# Клиент фронтенда генерируется из схемы и не правится руками. Проверка ловит
+# случай «схему обновили, клиент перегенерировать забыли».
+frontend-verify:
+  stage: verify
+  image: node:24-slim
+  before_script:
+    - corepack enable
+    - pnpm --dir web install --frozen-lockfile
+  script:
+    - pnpm --dir web api:generate
+    - git diff --exit-code -- web/src/api
+    - pnpm --dir web lint
+    - pnpm --dir web typecheck
+    - pnpm --dir web test
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH'
 
 build-frontend:
   stage: build-frontend
