@@ -287,6 +287,9 @@ jobs:
             -r requirements.ci.txt
 
       - name: Поставить pnpm
+        # Из каталога web: corepack берёт версию из поля packageManager, а
+        # package.json лежит там, а не в корне репозитория.
+        working-directory: web
         run: corepack enable && corepack prepare --activate
 
       - uses: actions/setup-node@v7.0.0
