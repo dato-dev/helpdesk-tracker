@@ -17,15 +17,17 @@ config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-# --- Импортируем базу и модели, чтобы они зарегистрировались в Base.metadata
-from app.db.base import Base  # <- ВАЖНО: это твой DeclarativeBase
-from app.db import models      # <- ВАЖНО: импортируем МОДУЛЬ, иначе таблицы не попадут в metadata
+# Модуль моделей импортируется ради побочного эффекта: без него таблицы не
+# попадают в Base.metadata и автогенерация выдаёт пустую миграцию.
+from app.core.config import settings
+from app.db import models  # noqa: F401
+from app.db.base import Base
 
 target_metadata = Base.metadata
 
-# (опц.) если хочешь URL из .env, раскомментируй:
-# from app.core.config import settings
-# config.set_main_option("sqlalchemy.url", settings.DATABASE_URL)
+# URL берётся из настроек приложения, а не из alembic.ini (DATA-02).
+config.set_main_option("sqlalchemy.url", settings.database_url_sync)
+
 
 def run_migrations_offline() -> None:
     url = config.get_main_option("sqlalchemy.url")
@@ -40,6 +42,7 @@ def run_migrations_offline() -> None:
     with context.begin_transaction():
         context.run_migrations()
 
+
 def run_migrations_online() -> None:
     connectable = engine_from_config(
         config.get_section(config.config_ini_section, {}),
@@ -47,9 +50,6 @@ def run_migrations_online() -> None:
         poolclass=pool.NullPool,
     )
     with connectable.connect() as connection:
-        # DEBUG: покажем, видит ли Alembic таблицы
-        # Удалить после первой успешной миграции
-        # print("TABLES:", list(target_metadata.tables.keys()))
         context.configure(
             connection=connection,
             target_metadata=target_metadata,
@@ -58,6 +58,7 @@ def run_migrations_online() -> None:
         )
         with context.begin_transaction():
             context.run_migrations()
+
 
 if context.is_offline_mode():
     run_migrations_offline()
