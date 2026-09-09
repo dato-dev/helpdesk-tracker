@@ -1,0 +1,101 @@
+"""Правила жизненного цикла заявки.
+
+Модуль намеренно не импортирует ни SQLAlchemy, ни FastAPI: правила проверяются
+вызовом функции, без базы и без HTTP-клиента. Это и есть критерий готовности
+milestone M3.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import timedelta
+from enum import StrEnum
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from datetime import datetime
+
+
+class TicketStatusCode(StrEnum):
+    """Коды статусов заявки.
+
+    Работаем с кодами, а не с числовыми идентификаторами: ``status_id`` зависит
+    от порядка строк в справочнике и на разных стендах может отличаться.
+    """
+
+    NEW = "new"
+    IN_PROGRESS = "in_progress"
+    PENDING = "pending"
+    RESOLVED = "resolved"
+    CLOSED = "closed"
+
+
+# Допустимые переходы. Раньше эндпоинт принимал любой status_id, поэтому заявка
+# могла попасть из «Новой» сразу в «Решена», минуя работу над ней, а из
+# «Закрыта» вернуться в «Новая», обнулив историю обработки.
+_TRANSITIONS: dict[TicketStatusCode, frozenset[TicketStatusCode]] = {
+    TicketStatusCode.NEW: frozenset({TicketStatusCode.IN_PROGRESS, TicketStatusCode.CLOSED}),
+    TicketStatusCode.IN_PROGRESS: frozenset(
+        {TicketStatusCode.PENDING, TicketStatusCode.RESOLVED, TicketStatusCode.CLOSED}
+    ),
+    TicketStatusCode.PENDING: frozenset(
+        {TicketStatusCode.IN_PROGRESS, TicketStatusCode.RESOLVED, TicketStatusCode.CLOSED}
+    ),
+    # Возврат в работу: решение не помогло, заявитель вернулся с тем же вопросом.
+    TicketStatusCode.RESOLVED: frozenset({TicketStatusCode.CLOSED, TicketStatusCode.IN_PROGRESS}),
+    # Переоткрытие закрытой заявки.
+    TicketStatusCode.CLOSED: frozenset({TicketStatusCode.IN_PROGRESS}),
+}
+
+# Статусы, в которых отсчёт SLA приостановлен: ждём ответа заявителя, и
+# просрочка не является виной поддержки. Полноценная пауза SLA — задача M15.
+SLA_PAUSED_STATUSES = frozenset({TicketStatusCode.PENDING})
+
+# Статусы, в которых заявка считается обработанной.
+TERMINAL_STATUSES = frozenset({TicketStatusCode.RESOLVED, TicketStatusCode.CLOSED})
+
+
+def allowed_transitions(current: TicketStatusCode) -> frozenset[TicketStatusCode]:
+    """Вернуть статусы, в которые можно перейти из текущего."""
+    return _TRANSITIONS[current]
+
+
+def can_transition(current: TicketStatusCode, target: TicketStatusCode) -> bool:
+    """Проверить допустимость перехода между статусами."""
+    return target in _TRANSITIONS[current]
+
+
+@dataclass(frozen=True, slots=True)
+class SlaDeadlines:
+    """Сроки, рассчитанные по политике SLA."""
+
+    first_response_due_at: datetime
+    resolution_due_at: datetime
+
+
+def compute_sla_deadlines(
+    started_at: datetime, first_response_mins: int, resolution_mins: int
+) -> SlaDeadlines:
+    """Рассчитать сроки первого ответа и решения.
+
+    Отсчёт ведётся в календарном времени. Учёт рабочих часов и праздников —
+    задача M15: заявка, поступившая в пятницу вечером, сейчас «просрочится» за
+    выходные.
+    """
+    if first_response_mins <= 0 or resolution_mins <= 0:
+        raise ValueError("Нормативы SLA должны быть положительными")
+    if resolution_mins < first_response_mins:
+        raise ValueError("Срок решения не может быть раньше срока первого ответа")
+
+    return SlaDeadlines(
+        first_response_due_at=started_at + timedelta(minutes=first_response_mins),
+        resolution_due_at=started_at + timedelta(minutes=resolution_mins),
+    )
+
+
+def is_overdue(now: datetime, due_at: datetime | None) -> bool:
+    """Проверить, нарушен ли срок.
+
+    Незаданный срок нарушить нельзя: политика SLA к заявке не применялась.
+    """
+    return due_at is not None and now > due_at

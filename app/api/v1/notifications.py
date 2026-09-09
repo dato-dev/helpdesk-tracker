@@ -1,35 +1,64 @@
-from fastapi import APIRouter, Depends
-from pydantic import BaseModel, constr
-from typing import List
-from datetime import datetime
-from sqlalchemy.orm import Session
-from app.core.deps import get_db
+"""Очередь исходящих уведомлений.
+
+Сейчас эндпоинты только ставят записи в очередь и показывают её. Воркер,
+который эту очередь разбирает и отправляет письма и вебхуки, появляется в M10
+(ARCH-06).
+"""
+
+from __future__ import annotations
+
+from fastapi import APIRouter, status
+
+from app.core.deps import DbDep, PaginationDep, StaffDep
 from app.db.models import Notification
+from app.repositories import reference as repo
+from app.schemas.common import Page
+from app.schemas.reference import NotificationIn, NotificationOut
 
 router = APIRouter()
 
-class NotificationIn(BaseModel):
-    ticket_id: int | None = None
-    channel: constr(min_length=2, max_length=16)  # "email" / "webhook"
-    payload: str
 
-class NotificationOut(BaseModel):
-    id: int
-    ticket_id: int | None
-    channel: str
-    payload: str
-    status: str
-    error: str | None
-    created_at: datetime
-    class Config: from_attributes = True
+@router.get(
+    "/",
+    response_model=Page[NotificationOut],
+    operation_id="listNotifications",
+    summary="Очередь уведомлений",
+)
+async def list_notifications(
+    db: DbDep, page: PaginationDep, _: StaffDep, status_filter: str | None = None
+) -> Page[NotificationOut]:
+    """Вернуть страницу уведомлений.
 
-@router.get("/", response_model=List[NotificationOut])
-def list_notifications(status: str | None = None, db: Session = Depends(get_db)):
-    q = db.query(Notification)
-    if status: q = q.filter(Notification.status == status)
-    return q.order_by(Notification.created_at.desc()).limit(200).all()
+    Раньше выдача была ограничена жёстко зашитым ``limit(200)`` без возможности
+    посмотреть остальное (ARCH-08).
+    """
+    items, total = await repo.paginate_notifications(
+        db, status=status_filter, limit=page.limit, offset=page.offset
+    )
+    return Page[NotificationOut](
+        items=[NotificationOut.model_validate(item) for item in items],
+        total=total,
+        limit=page.limit,
+        offset=page.offset,
+    )
 
-@router.post("/", response_model=NotificationOut, status_code=201)
-def create_notification(payload: NotificationIn, db: Session = Depends(get_db)):
-    n = Notification(ticket_id=payload.ticket_id, channel=payload.channel, payload=payload.payload, status="queued")
-    db.add(n); db.commit(); db.refresh(n); return n
+
+@router.post(
+    "/",
+    response_model=NotificationOut,
+    status_code=status.HTTP_201_CREATED,
+    operation_id="queueNotification",
+    summary="Поставить уведомление в очередь",
+)
+async def queue_notification(payload: NotificationIn, db: DbDep, _: StaffDep) -> NotificationOut:
+    """Поставить уведомление в очередь на отправку."""
+    created = await repo.persist(
+        db,
+        Notification(
+            ticket_id=payload.ticket_id,
+            channel=payload.channel,
+            payload=payload.payload,
+            status="queued",
+        ),
+    )
+    return NotificationOut.model_validate(created)
