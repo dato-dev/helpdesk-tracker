@@ -2,9 +2,14 @@
 
 Точка входа объявлена в ``pyproject.toml`` как ``helpdesk``:
 
+    uv run helpdesk create-admin admin@example.com
     uv run helpdesk set-password user@example.com
     uv run helpdesk check-config
     uv run helpdesk export-openapi web/openapi.json
+
+Команда ``create-admin`` решает проблему первой учётной записи: регистрация
+через API выдаёт только роль ``user``, а назначить ``admin`` может лишь
+существующий администратор. На чистой установке этот круг разрывается здесь.
 
 Команда ``set-password`` нужна в том числе для учётных записей, созданных до
 перехода на Argon2: хэши ``passlib`` формата ``$bcrypt-sha256$`` не читаются
@@ -108,6 +113,85 @@ def _export_openapi(path: str) -> int:
     return 0
 
 
+async def _create_admin_async(email: str) -> int:
+    """Создать администратора или повысить существующего пользователя.
+
+    Единственный путь к первой административной учётной записи: API назначение
+    роли ``admin`` требует прав администратора, которых на чистой установке ещё
+    ни у кого нет.
+    """
+    from pydantic import TypeAdapter, ValidationError  # noqa: PLC0415
+    from pydantic.networks import EmailStr  # noqa: PLC0415
+
+    from app.core.deps import ROLE_ADMIN  # noqa: PLC0415
+    from app.core.security import hash_password  # noqa: PLC0415
+    from app.db.models import User, UserRole  # noqa: PLC0415
+    from app.db.session import SessionLocal  # noqa: PLC0415
+    from app.repositories import users as users_repo  # noqa: PLC0415
+
+    # Адрес проверяется теми же правилами, что и в API: иначе можно завести
+    # учётную запись, под которой не получится войти. Так, домены .local и
+    # .test зарезервированы и валидатором отвергаются.
+    try:
+        TypeAdapter(EmailStr).validate_python(email)
+    except ValidationError as exc:
+        print(f"Некорректный email: {exc.errors()[0]['msg']}", file=sys.stderr)  # noqa: T201
+        return 1
+
+    async with SessionLocal() as db:
+        role = await users_repo.get_role_by_name(db, ROLE_ADMIN)
+        if role is None:
+            print(  # noqa: T201
+                "Справочник ролей не заполнен. Выполните миграции: "
+                "alembic -c app/alembic.ini upgrade head",
+                file=sys.stderr,
+            )
+            return 1
+
+        user = await users_repo.get_by_email(db, email)
+        if user is None:
+            password = _prompt_password()
+            if password is None:
+                return 1
+            user = User(
+                email=email,
+                full_name=email.split("@")[0],
+                password_hash=hash_password(password),
+            )
+            db.add(user)
+            await db.flush()
+            action = "создан"
+        else:
+            action = "найден"
+
+        if await users_repo.get_user_role(db, user.id, role.id) is None:
+            db.add(UserRole(user_id=user.id, role_id=role.id))
+            await db.commit()
+            print(f"Пользователь {email} {action}, роль admin выдана")  # noqa: T201
+        else:
+            await db.commit()
+            print(f"Пользователь {email} {action}, роль admin уже была")  # noqa: T201
+
+    return 0
+
+
+def _create_admin(email: str) -> int:
+    """Синхронная обёртка: argparse не умеет вызывать корутины."""
+    return asyncio.run(_create_admin_async(email))
+
+
+def _prompt_password() -> str | None:
+    """Запросить пароль дважды и проверить его длину."""
+    password = getpass.getpass("Пароль: ")
+    if len(password) < MIN_PASSWORD_LENGTH:
+        print(f"Пароль короче {MIN_PASSWORD_LENGTH} символов", file=sys.stderr)  # noqa: T201
+        return None
+    if password != getpass.getpass("Повторите пароль: "):
+        print("Пароли не совпадают", file=sys.stderr)  # noqa: T201
+        return None
+    return password
+
+
 def _generate_secret() -> int:
     """Напечатать пригодный для JWT_SECRET ключ."""
     print(secrets.token_urlsafe(48))  # noqa: T201
@@ -119,6 +203,11 @@ def main() -> int:
     parser = argparse.ArgumentParser(prog="helpdesk", description="Администрирование HelpDesk")
     sub = parser.add_subparsers(dest="command", required=True)
 
+    create_admin = sub.add_parser(
+        "create-admin", help="Создать администратора или выдать роль admin существующему"
+    )
+    create_admin.add_argument("email", help="Email администратора")
+
     set_password = sub.add_parser("set-password", help="Задать пароль пользователю")
     set_password.add_argument("email", help="Email существующего пользователя")
 
@@ -129,6 +218,8 @@ def main() -> int:
     export.add_argument("path", nargs="?", default="web/openapi.json", help="Куда записать схему")
 
     args = parser.parse_args()
+    if args.command == "create-admin":
+        return _create_admin(args.email)
     if args.command == "set-password":
         return _set_password(args.email)
     if args.command == "check-config":

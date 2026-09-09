@@ -65,6 +65,7 @@ SAST, ни SCA (QA-03, M6). Это значит, что проверки пер�
 | Поднять окружение | `docker compose up -d --build` |
 | Проба готовности | `curl -s localhost:8000/health/ready` |
 | Метрики | `curl -s localhost:8000/metrics` |
+| Завести администратора | `docker compose exec helpdesk-tracker-backend helpdesk create-admin <email>` |
 | Логи бэкенда | `docker compose logs -f helpdesk-tracker-backend` |
 | Снести с данными | `docker compose down -v` |
 
