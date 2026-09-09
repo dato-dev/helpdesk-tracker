@@ -36,7 +36,7 @@ configure_logging()
 
 app = FastAPI(
     title="HelpDesk API",
-    version="0.3.0",
+    version="2.0.0",
     summary="API системы автоматизации службы технической поддержки",
     responses=_ERROR_RESPONSES,
 )
