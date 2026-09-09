@@ -28,6 +28,8 @@ os.environ.setdefault("DATABASE_URL", VALID_DB_URL)
 os.environ.setdefault("JWT_SECRET", VALID_SECRET)
 os.environ.setdefault("ENVIRONMENT", "ci")
 
+from fakeredis import FakeAsyncValkey  # noqa: E402
+from httpx import ASGITransport, AsyncClient  # noqa: E402
 from sqlalchemy import BigInteger  # noqa: E402
 from sqlalchemy import DateTime as SaDateTime  # noqa: E402
 from sqlalchemy.dialects.sqlite import DATETIME as SQLITE_DATETIME  # noqa: E402
@@ -42,8 +44,12 @@ from sqlalchemy.ext.asyncio import (  # noqa: E402
 from sqlalchemy.ext.compiler import compiles  # noqa: E402
 from sqlalchemy.pool import StaticPool  # noqa: E402
 
+from app.core.deps import ROLE_ADMIN, ROLE_AGENT, ROLE_USER, get_db  # noqa: E402
+from app.core.valkey import valkey_dependency  # noqa: E402
 from app.db import models  # noqa: E402, F401 — регистрирует таблицы в Base.metadata
 from app.db.base import Base  # noqa: E402
+from app.main import app  # noqa: E402
+from tests import factories  # noqa: E402
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator
@@ -139,3 +145,79 @@ async def db_session() -> AsyncIterator[AsyncSession]:
     finally:
         await session.close()
         await engine.dispose()
+
+
+# --- Приложение поверх SQLite и подменённого Valkey -------------------------- #
+# Быстрый путь: запускается за секунды и покрывает логику. Проверки, которые
+# SQLite не выполняет (ON DELETE, CHECK, timestamptz), живут в tests/integration.
+
+
+@pytest.fixture
+def valkey() -> FakeAsyncValkey:
+    """Valkey в памяти: отзыв токенов и лимиты проверяются без Docker."""
+    return FakeAsyncValkey(decode_responses=True)
+
+
+@pytest.fixture
+async def seeded_db(db_session: AsyncSession) -> AsyncSession:
+    """База со справочниками и пользователями — по одному на каждую роль."""
+    await factories.seed_reference_data(db_session)
+    for role_name in (ROLE_ADMIN, ROLE_AGENT, ROLE_USER):
+        await factories.create_user(
+            db_session,
+            email=f"{role_name}@example.com",
+            full_name=f"Пользователь {role_name}",
+            role=role_name,
+        )
+    # Второй обычный пользователь: нужен для проверок доступа к чужим данным.
+    await factories.create_user(
+        db_session, email="other@example.com", full_name="Посторонний", role=ROLE_USER
+    )
+    await db_session.commit()
+    return db_session
+
+
+@pytest.fixture
+async def client(seeded_db: AsyncSession, valkey: FakeAsyncValkey) -> AsyncIterator[AsyncClient]:
+    """Асинхронный клиент приложения с подменёнными базой и Valkey."""
+
+    async def _db() -> AsyncIterator[AsyncSession]:
+        yield seeded_db
+
+    async def _valkey() -> AsyncIterator[FakeAsyncValkey]:
+        yield valkey
+
+    app.dependency_overrides[get_db] = _db
+    app.dependency_overrides[valkey_dependency] = _valkey
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as http:
+            yield http
+    finally:
+        app.dependency_overrides.clear()
+
+
+async def login(
+    client: AsyncClient, email: str, password: str = factories.PASSWORD
+) -> dict[str, str]:
+    """Войти и вернуть заголовок авторизации."""
+    response = await client.post("/api/v1/auth/login", json={"email": email, "password": password})
+    assert response.status_code == 200, response.text
+    return {"Authorization": f"Bearer {response.json()['access_token']}"}
+
+
+@pytest.fixture
+async def as_user(client: AsyncClient) -> dict[str, str]:
+    """Заголовок авторизации обычного пользователя."""
+    return await login(client, "user@example.com")
+
+
+@pytest.fixture
+async def as_agent(client: AsyncClient) -> dict[str, str]:
+    """Заголовок авторизации сотрудника поддержки."""
+    return await login(client, "agent@example.com")
+
+
+@pytest.fixture
+async def as_admin(client: AsyncClient) -> dict[str, str]:
+    """Заголовок авторизации администратора."""
+    return await login(client, "admin@example.com")

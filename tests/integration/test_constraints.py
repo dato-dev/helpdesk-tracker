@@ -1,0 +1,232 @@
+"""Ограничения целостности, которые SQLite не проверяет.
+
+Быстрые тесты идут на SQLite: он не применяет ON DELETE, игнорирует часть
+CHECK-ограничений и хранит время без зоны. Поэтому правила из DATA-04, DATA-07 и
+DATA-09 проверяются только здесь, на настоящем PostgreSQL.
+"""
+
+from __future__ import annotations
+
+from datetime import UTC
+from typing import TYPE_CHECKING
+
+import pytest
+from sqlalchemy import select, text
+from sqlalchemy.exc import IntegrityError
+
+from app.db.models import Attachment, Comment, Notification, SLAPolicy, Ticket, TicketHistory
+from app.domain.notifications import NotificationChannel, NotificationStatus
+from tests import factories
+
+if TYPE_CHECKING:
+    from sqlalchemy.ext.asyncio import AsyncSession
+
+pytestmark = pytest.mark.integration
+
+
+# --- Правила удаления (DATA-07) -------------------------------------------- #
+
+
+async def test_requester_deletion_is_restricted(pg_session: AsyncSession) -> None:
+    """Пользователя с заявками удалить нельзя: у заявки должен остаться автор.
+
+    Поэтому учётные записи отключаются флагом is_active, а не удаляются.
+    """
+    user = await factories.create_user(pg_session)
+    await factories.create_ticket(pg_session, requester_id=user.id)
+    await pg_session.flush()
+
+    with pytest.raises(IntegrityError):
+        await pg_session.execute(text("DELETE FROM users WHERE id = :id"), {"id": str(user.id)})
+
+
+async def test_assignee_deletion_releases_ticket(pg_session: AsyncSession) -> None:
+    """Удаление исполнителя возвращает заявку в общую очередь, а не удаляет её."""
+    requester = await factories.create_user(pg_session)
+    agent = await factories.create_user(pg_session)
+    ticket = await factories.create_ticket(
+        pg_session, requester_id=requester.id, assignee_id=agent.id
+    )
+    await pg_session.flush()
+
+    await pg_session.execute(text("DELETE FROM users WHERE id = :id"), {"id": str(agent.id)})
+    await pg_session.flush()
+    await pg_session.refresh(ticket)
+
+    assert ticket.assignee_id is None
+
+
+async def test_ticket_deletion_cascades_to_comments(pg_session: AsyncSession) -> None:
+    """Удаление заявки уносит переписку и журнал: они без неё бессмысленны."""
+    user = await factories.create_user(pg_session)
+    ticket = await factories.create_ticket(pg_session, requester_id=user.id)
+    await factories.create_comment(pg_session, ticket_id=ticket.id, author_id=user.id)
+    pg_session.add(
+        TicketHistory(ticket_id=ticket.id, actor_id=user.id, field="status_id", new_value="2")
+    )
+    await pg_session.flush()
+
+    await pg_session.execute(text("DELETE FROM tickets WHERE id = :id"), {"id": ticket.id})
+    await pg_session.flush()
+
+    assert (await pg_session.execute(select(Comment))).scalars().all() == []
+    assert (await pg_session.execute(select(TicketHistory))).scalars().all() == []
+
+
+async def test_history_survives_actor_removal(pg_session: AsyncSession) -> None:
+    """Журнал переживает удаление учётной записи, теряя лишь ссылку на автора."""
+    requester = await factories.create_user(pg_session)
+    actor = await factories.create_user(pg_session)
+    ticket = await factories.create_ticket(pg_session, requester_id=requester.id)
+    entry = TicketHistory(ticket_id=ticket.id, actor_id=actor.id, field="status_id", new_value="2")
+    pg_session.add(entry)
+    await pg_session.flush()
+
+    await pg_session.execute(text("DELETE FROM users WHERE id = :id"), {"id": str(actor.id)})
+    await pg_session.flush()
+    await pg_session.refresh(entry)
+
+    assert entry.actor_id is None
+    assert entry.field == "status_id"
+
+
+async def test_used_status_cannot_be_deleted(pg_session: AsyncSession) -> None:
+    """Статус, на который ссылаются заявки, удалить нельзя.
+
+    Иначе заявка осталась бы в несуществующем состоянии.
+    """
+    user = await factories.create_user(pg_session)
+    ticket = await factories.create_ticket(pg_session, requester_id=user.id)
+    await pg_session.flush()
+
+    with pytest.raises(IntegrityError):
+        await pg_session.execute(
+            text("DELETE FROM ticket_statuses WHERE id = :id"), {"id": ticket.status_id}
+        )
+
+
+# --- CHECK-ограничения (DATA-09) ------------------------------------------- #
+
+
+async def test_sla_resolution_cannot_precede_response(pg_session: AsyncSession) -> None:
+    """Политика, требующая решить раньше, чем ответить, противоречива."""
+    pg_session.add(SLAPolicy(name="Противоречивая", first_response_mins=120, resolution_mins=60))
+    with pytest.raises(IntegrityError):
+        await pg_session.flush()
+
+
+async def test_sla_norms_must_be_positive(pg_session: AsyncSession) -> None:
+    """Нулевой норматив означал бы срок, наступивший в момент создания."""
+    pg_session.add(SLAPolicy(name="Нулевая", first_response_mins=0, resolution_mins=0))
+    with pytest.raises(IntegrityError):
+        await pg_session.flush()
+
+
+async def test_attachment_size_must_be_positive(pg_session: AsyncSession) -> None:
+    """Вложение нулевого размера — признак сбоя загрузки."""
+    user = await factories.create_user(pg_session)
+    ticket = await factories.create_ticket(pg_session, requester_id=user.id)
+    await pg_session.flush()
+
+    pg_session.add(
+        Attachment(
+            ticket_id=ticket.id,
+            author_id=user.id,
+            file_name="пустой.txt",
+            file_size=0,
+            storage_url="s3://bucket/пустой.txt",
+        )
+    )
+    with pytest.raises(IntegrityError):
+        await pg_session.flush()
+
+
+async def test_unknown_notification_channel_rejected(pg_session: AsyncSession) -> None:
+    """Канал доставки ограничен перечислением на уровне базы.
+
+    Проверка в схеме pydantic защищает только путь через API; запись из воркера
+    или миграции ограничивает уже сама база.
+    """
+    with pytest.raises(IntegrityError):
+        await pg_session.execute(
+            text(
+                "INSERT INTO notifications (channel, payload, status) "
+                "VALUES ('голубиная-почта', 'текст', 'queued')"
+            )
+        )
+
+
+async def test_known_notification_channel_accepted(pg_session: AsyncSession) -> None:
+    """Запись через ORM проходит CHECK-ограничение."""
+    pg_session.add(
+        Notification(
+            channel=NotificationChannel.EMAIL,
+            payload="текст",
+            status=NotificationStatus.QUEUED,
+        )
+    )
+    await pg_session.flush()
+    stored = (await pg_session.execute(select(Notification))).scalars().one()
+    assert stored.channel is NotificationChannel.EMAIL
+
+
+async def test_enum_stored_as_value_not_member_name(pg_session: AsyncSession) -> None:
+    """В базе лежит значение перечисления, а не имя его члена.
+
+    SQLAlchemy по умолчанию пишет имя (``EMAIL``), тогда как CHECK-ограничение
+    миграции, ответ API и очередь воркера оперируют значением (``email``).
+    Проверка идёт сырым SQL: через ORM подмена не видна — он преобразует
+    прочитанное обратно в член перечисления.
+    """
+    pg_session.add(
+        Notification(
+            channel=NotificationChannel.WEBHOOK,
+            payload="текст",
+            status=NotificationStatus.QUEUED,
+        )
+    )
+    await pg_session.flush()
+
+    row = (await pg_session.execute(text("SELECT channel, status FROM notifications"))).one()
+    assert row[0] == "webhook"
+    assert row[1] == "queued"
+
+
+# --- Время с зоной (DATA-04) ----------------------------------------------- #
+
+
+async def test_timestamps_round_trip_with_timezone(pg_session: AsyncSession) -> None:
+    """Время читается из базы с зоной, а не naive.
+
+    На SQLite это проверить нельзя: он хранит дату строкой без смещения, и в
+    быстрых тестах зона проставляется шимом.
+    """
+    user = await factories.create_user(pg_session)
+    ticket = await factories.create_ticket(pg_session, requester_id=user.id)
+    await pg_session.flush()
+    await pg_session.refresh(ticket)
+
+    assert ticket.created_at.tzinfo is not None
+    assert ticket.created_at.utcoffset() == UTC.utcoffset(None)
+
+
+async def test_server_default_fills_created_at(pg_session: AsyncSession) -> None:
+    """Вставка в обход приложения тоже получает отметку времени.
+
+    server_default защищает от записей из миграции, скрипта или psql.
+    """
+    user = await factories.create_user(pg_session)
+    await pg_session.flush()
+
+    await pg_session.execute(
+        text(
+            "INSERT INTO tickets (subject, body, requester_id, status_id, priority_id) "
+            "VALUES ('Заявка из psql', 'Описание проблемы', :uid, 1, 1)"
+        ),
+        {"uid": str(user.id)},
+    )
+    created = await pg_session.scalar(
+        select(Ticket.created_at).where(Ticket.subject == "Заявка из psql")
+    )
+    assert created is not None
+    assert created.tzinfo is not None

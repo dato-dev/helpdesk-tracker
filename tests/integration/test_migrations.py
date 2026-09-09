@@ -1,0 +1,149 @@
+"""Миграции на настоящем PostgreSQL: применимость, обратимость, отсутствие дрейфа."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+import pytest
+from sqlalchemy import text
+
+if TYPE_CHECKING:
+    from sqlalchemy.ext.asyncio import AsyncConnection
+
+pytestmark = pytest.mark.integration
+
+
+async def test_reference_data_seeded(pg_connection: AsyncConnection) -> None:
+    """Справочники заполняет миграция, а не ручной seed.sql (DATA-01)."""
+    expected = {
+        "roles": 3,
+        "ticket_statuses": 5,
+        "priorities": 4,
+        "categories": 4,
+        "sla_policies": 3,
+    }
+    # Один запрос вместо подстановки имени таблицы в текст: имя таблицы
+    # параметром не передаётся, а склеивать SQL строкой не хочется даже в тесте.
+    row = (
+        await pg_connection.execute(
+            text(
+                "SELECT (SELECT count(*) FROM roles), (SELECT count(*) FROM ticket_statuses),"
+                " (SELECT count(*) FROM priorities), (SELECT count(*) FROM categories),"
+                " (SELECT count(*) FROM sla_policies)"
+            )
+        )
+    ).one()
+    assert dict(zip(expected, row, strict=True)) == expected
+
+
+async def test_status_codes_match_domain_model(pg_connection: AsyncConnection) -> None:
+    """Коды статусов в базе совпадают с моделью переходов.
+
+    Расхождение означало бы заявку в статусе, из которого нет выхода.
+    """
+    from app.domain.tickets import TicketStatusCode  # noqa: PLC0415
+
+    rows = await pg_connection.execute(text("SELECT code FROM ticket_statuses"))
+    assert {row[0] for row in rows} == set(TicketStatusCode)
+
+
+async def test_timestamps_are_timestamptz(pg_connection: AsyncConnection) -> None:
+    """Все отметки времени хранятся с зоной (DATA-04)."""
+    rows = await pg_connection.execute(
+        text(
+            """
+            SELECT table_name, column_name, data_type
+            FROM information_schema.columns
+            WHERE table_schema = 'public' AND data_type LIKE 'timestamp%'
+            """
+        )
+    )
+    naive = [f"{r[0]}.{r[1]}" for r in rows if r[2] != "timestamp with time zone"]
+    assert not naive, f"naive-колонки: {naive}"
+
+
+async def test_ticket_statuses_id_is_identity(pg_connection: AsyncConnection) -> None:
+    """Идентификатор статуса автоинкрементный.
+
+    Раньше это доводилось вручную скриптом migrate.sql после миграции, и без
+    него создание статуса через API падало на NOT NULL (DATA-01).
+    """
+    row = (
+        await pg_connection.execute(
+            text(
+                """
+                SELECT is_identity FROM information_schema.columns
+                WHERE table_name = 'ticket_statuses' AND column_name = 'id'
+                """
+            )
+        )
+    ).one()
+    assert row[0] == "YES"
+
+
+async def test_only_one_sequence_per_status_table(pg_connection: AsyncConnection) -> None:
+    """После перевода на IDENTITY не осталось осиротевшей последовательности.
+
+    Колонка была SMALLSERIAL, и её последовательность переживает DROP DEFAULT:
+    без явного удаления IDENTITY заводит вторую, а первая висит с диапазоном
+    smallint.
+    """
+    rows = await pg_connection.execute(
+        text(
+            "SELECT c.relname FROM pg_sequence s "
+            "JOIN pg_class c ON c.oid = s.seqrelid "
+            "WHERE c.relname LIKE 'ticket_statuses%'"
+        )
+    )
+    assert len(list(rows)) == 1
+
+
+async def test_trigram_extension_installed(pg_connection: AsyncConnection) -> None:
+    """Расширение pg_trgm установлено: без него поиск идёт полным сканом."""
+    installed = await pg_connection.scalar(
+        text("SELECT count(*) FROM pg_extension WHERE extname = 'pg_trgm'")
+    )
+    assert installed == 1
+
+
+@pytest.mark.parametrize(
+    "index_name",
+    [
+        "ix_tickets_status_created",
+        "ix_tickets_requester_created",
+        "ix_tickets_assignee_created",
+        "ix_tickets_priority_created",
+        "ix_tickets_due_at",
+        "ix_tickets_subject_trgm",
+        "ix_tickets_body_trgm",
+        "ix_comments_ticket_created",
+        "ix_ticket_history_ticket_created",
+        "ix_notifications_status_created",
+    ],
+)
+async def test_index_exists(index_name: str, pg_connection: AsyncConnection) -> None:
+    """Индексы под фактические запросы созданы миграцией (DATA-05)."""
+    found = await pg_connection.scalar(
+        text("SELECT count(*) FROM pg_indexes WHERE indexname = :name"),
+        {"name": index_name},
+    )
+    assert found == 1
+
+
+async def test_no_drift_between_models_and_schema(migrated_database: str) -> None:
+    """Модели и миграции не расходятся.
+
+    Самая ценная проверка этого файла: расхождение означает, что схема в бою
+    отличается от той, под которую написан код, а автогенерация следующей
+    миграции принесёт неожиданные операции.
+    """
+    from alembic import command  # noqa: PLC0415
+    from alembic.config import Config  # noqa: PLC0415
+    from alembic.util.exc import AutogenerateDiffsDetected  # noqa: PLC0415
+
+    config = Config("app/alembic.ini")
+    config.set_main_option("sqlalchemy.url", migrated_database)
+    try:
+        command.check(config)
+    except AutogenerateDiffsDetected as exc:  # pragma: no cover — только при дрейфе
+        pytest.fail(f"схема разошлась с моделями: {exc}")

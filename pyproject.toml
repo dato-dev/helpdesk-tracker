@@ -39,6 +39,8 @@ test = [
     "testcontainers[postgres]>=4.14,<5",
     "fakeredis>=2.38,<3",
     "aiosqlite>=0.21,<0.22",
+    "jsonschema>=4.25,<5",
+    "types-jsonschema>=4.25,<5",
 ]
 
 [build-system]
@@ -170,7 +172,7 @@ testpaths = ["tests"]
 asyncio_mode = "auto"
 addopts = "-ra --strict-markers --strict-config"
 markers = [
-    "integration: требует PostgreSQL (testcontainers)",
+    "integration: требует Docker — поднимает PostgreSQL и Valkey (testcontainers)",
     "e2e: сквозной сценарий через HTTP",
 ]
 
@@ -179,7 +181,17 @@ source = ["app"]
 omit = ["app/migrations/*"]
 
 [tool.coverage.report]
-exclude_also = ["if TYPE_CHECKING:", "raise NotImplementedError"]
+exclude_also = [
+    "if TYPE_CHECKING:",
+    "raise NotImplementedError",
+    # Ветки, срабатывающие только при недоступности внешнего сервиса.
+    "pragma: no cover",
+]
+# Порог из критериев готовности M5 — по проекту целиком. Требование «80% для
+# app/services и app/core» строже общего и сейчас выполняется с запасом;
+# отдельной проверкой оно станет вместе с конвейером в M6 (QA-03).
+fail_under = 80
+show_missing = true
 
 # --------------------------------------------------------------------------- #
 # bandit

@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
+from typing import TYPE_CHECKING
 
 from sqlalchemy import (
     BigInteger,
@@ -37,6 +38,21 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.core.clock import utcnow
 from app.db.base import Base
 from app.domain.notifications import NotificationChannel, NotificationStatus
+
+if TYPE_CHECKING:
+    from enum import StrEnum
+
+
+def _enum_values(enum_class: type[StrEnum]) -> list[str]:
+    """Хранить в базе значения перечисления, а не имена его членов.
+
+    По умолчанию SQLAlchemy пишет имя (``EMAIL``), тогда как наружу — в API, в
+    CHECK-ограничение миграции и в очередь воркера — уходит значение
+    (``email``). Без этого запись через ORM нарушала бы ограничение
+    notification_channel на PostgreSQL, а на SQLite расхождение оставалось
+    незаметным: там CHECK генерируется по тем же именам.
+    """
+    return [member.value for member in enum_class]
 
 
 def _created_at() -> Mapped[datetime]:
@@ -339,12 +355,24 @@ class Notification(Base):
     # Перечисления вместо свободных строк: раньше сюда можно было записать что
     # угодно, и воркер получил бы канал, которого не существует (DATA-09).
     channel: Mapped[NotificationChannel] = mapped_column(
-        Enum(NotificationChannel, name="notification_channel", native_enum=False, length=16),
+        Enum(
+            NotificationChannel,
+            name="notification_channel",
+            native_enum=False,
+            length=16,
+            values_callable=_enum_values,
+        ),
         nullable=False,
     )
     payload: Mapped[str] = mapped_column(Text, nullable=False)
     status: Mapped[NotificationStatus] = mapped_column(
-        Enum(NotificationStatus, name="notification_status", native_enum=False, length=16),
+        Enum(
+            NotificationStatus,
+            name="notification_status",
+            native_enum=False,
+            length=16,
+            values_callable=_enum_values,
+        ),
         default=NotificationStatus.QUEUED,
         nullable=False,
     )

@@ -8,7 +8,7 @@ import pytest
 from fastapi.routing import APIRoute
 
 from app.main import app
-from tests.api.conftest import STATUS_IDS
+from tests.factories import STATUS_IDS
 
 if TYPE_CHECKING:
     from httpx import AsyncClient

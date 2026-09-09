@@ -8,7 +8,8 @@ import pytest
 from sqlalchemy import select
 
 from app.db.models import User
-from tests.api.conftest import PASSWORD, login
+from tests.conftest import login
+from tests.factories import PASSWORD
 
 if TYPE_CHECKING:
     from fakeredis import FakeValkey

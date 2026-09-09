@@ -22,7 +22,7 @@ from valkey.exceptions import ValkeyError
 from app.core.clock import utcnow
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator
+    from collections.abc import AsyncGenerator
     from uuid import UUID
 
     from valkey.asyncio import Valkey
@@ -88,7 +88,9 @@ def is_visible(event: dict[str, Any], user: CurrentUser) -> bool:
     return event.get("requester_id") == str(user.id)
 
 
-async def subscribe(valkey: Valkey, *, idle_seconds: float) -> AsyncIterator[dict[str, Any] | None]:
+async def subscribe(
+    valkey: Valkey, *, idle_seconds: float
+) -> AsyncGenerator[dict[str, Any] | None]:
     """Выдавать события канала; ``None`` — если за ``idle_seconds`` ничего не пришло.
 
     Пауза выдаётся наружу намеренно: вызывающий использует её как момент для
@@ -110,6 +112,5 @@ async def subscribe(valkey: Valkey, *, idle_seconds: float) -> AsyncIterator[dic
         # иначе каждая закрытая вкладка оставляет по занятому соединению.
         with contextlib.suppress(*_TRANSPORT_ERRORS):
             await pubsub.unsubscribe(CHANNEL)
-        # PubSub.aclose в valkey-py не аннотирован.
         # PubSub.aclose в valkey-py не аннотирован — отсюда точечное исключение.
-        await pubsub.aclose()  # type: ignore[no-untyped-call]  # type: ignore[no-untyped-call]
+        await pubsub.aclose()  # type: ignore[no-untyped-call]

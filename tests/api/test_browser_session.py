@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 
 from app.api.v1.auth import REFRESH_COOKIE_PATH
 from app.core.config import settings
-from tests.api.conftest import PASSWORD
+from tests.factories import PASSWORD
 
 if TYPE_CHECKING:
     from httpx import AsyncClient, Response

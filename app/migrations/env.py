@@ -25,8 +25,12 @@ from app.db.base import Base
 
 target_metadata = Base.metadata
 
-# URL берётся из настроек приложения, а не из alembic.ini (DATA-02).
-config.set_main_option("sqlalchemy.url", settings.database_url_sync)
+# URL берётся из настроек приложения, а не из alembic.ini: учётные данные не
+# хранятся в репозитории (DATA-02). Уже заданное значение не перетирается —
+# так миграции можно направить на другую базу, передав Config со своим url:
+# на поднятый в тестах контейнер или на staging, не подменяя окружение.
+if not config.get_main_option("sqlalchemy.url", None):
+    config.set_main_option("sqlalchemy.url", settings.database_url_sync)
 
 
 def run_migrations_offline() -> None:
