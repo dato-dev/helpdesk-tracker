@@ -188,6 +188,21 @@
         "title": "HistoryOut",
         "type": "object"
       },
+      "LivenessOut": {
+        "description": "Ответ пробы живости.",
+        "properties": {
+          "status": {
+            "const": "ok",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "LivenessOut",
+        "type": "object"
+      },
       "LoginIn": {
         "description": "Учётные данные для входа.",
         "properties": {
@@ -505,6 +520,32 @@
           "instance"
         ],
         "title": "ProblemDetail",
+        "type": "object"
+      },
+      "ReadinessOut": {
+        "description": "Ответ пробы готовности с разбивкой по зависимостям.",
+        "properties": {
+          "checks": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Checks",
+            "type": "object"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "degraded"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "checks"
+        ],
+        "title": "ReadinessOut",
         "type": "object"
       },
       "RefreshIn": {
@@ -3304,20 +3345,16 @@
         ]
       }
     },
-    "/health": {
+    "/health/live": {
       "get": {
-        "description": "Проверка живости процесса.\n\nГотовность зависимостей (PostgreSQL, Valkey) здесь не проверяется —\nразделение на ``/health/live`` и ``/health/ready`` относится к M8 (ARCH-05).",
-        "operationId": "health",
+        "description": "Проверить, что процесс жив и обслуживает запросы.\n\nЗависимости здесь намеренно не проверяются: перезапуск пода не восстановит\nупавшую базу, а лишь оборвёт обработку текущих запросов.",
+        "operationId": "healthLive",
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": {
-                    "type": "string"
-                  },
-                  "title": "Response Health",
-                  "type": "object"
+                  "$ref": "#/components/schemas/LivenessOut"
                 }
               }
             },
@@ -3344,8 +3381,62 @@
             "description": "Внутренняя ошибка (RFC 9457)"
           }
         },
-        "summary": "Проверка живости",
+        "summary": "Проба живости",
         "tags": [
+          "service",
+          "service"
+        ]
+      }
+    },
+    "/health/ready": {
+      "get": {
+        "description": "Проверить готовность обслуживать запросы.\n\nПроверяются обе зависимости, даже если первая уже отказала: инженеру нужна\nполная картина, а не первая же ошибка. При отказе возвращается 503 —\nKubernetes выводит под из балансировки, не перезапуская его.",
+        "operationId": "healthReady",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadinessOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Ошибка запроса (RFC 9457)"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadinessOut"
+                }
+              }
+            },
+            "description": "Зависимости недоступны"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Внутренняя ошибка (RFC 9457)"
+          }
+        },
+        "summary": "Проба готовности",
+        "tags": [
+          "service",
           "service"
         ]
       }

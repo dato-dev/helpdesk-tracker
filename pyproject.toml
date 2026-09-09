@@ -18,6 +18,12 @@ dependencies = [
     "pyjwt>=2.11,<3",
     "pwdlib[argon2]>=0.2.1,<0.3",
     "valkey>=6.1,<7",
+    "loguru>=0.7,<0.8",
+    "prometheus-client>=0.23,<0.24",
+    "opentelemetry-sdk>=1.38,<2",
+    "opentelemetry-exporter-otlp-proto-grpc>=1.38,<2",
+    "opentelemetry-instrumentation-fastapi>=0.59b0",
+    "opentelemetry-instrumentation-sqlalchemy>=0.59b0",
 ]
 
 [project.scripts]
@@ -41,6 +47,7 @@ test = [
     "aiosqlite>=0.21,<0.22",
     "jsonschema>=4.25,<5",
     "types-jsonschema>=4.25,<5",
+    "types-pyyaml>=6.0,<7",
 ]
 
 [build-system]

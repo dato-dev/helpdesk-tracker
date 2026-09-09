@@ -11,6 +11,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 from valkey.asyncio import Valkey
 
+from app.core.context import set_user_id
 from app.core.errors import AuthenticationError, PermissionDeniedError
 from app.core.security import TokenError, decode_token
 from app.core.valkey import valkey_dependency
@@ -107,6 +108,10 @@ async def get_current_user(
     user = await users_repo.get(db, user_id)
     if user is None or not user.is_active:
         raise AuthenticationError("Учётная запись недоступна")
+
+    # С этого момента записи журнала несут владельца запроса: без него
+    # разбирать инцидент по логам приходится по одному request_id.
+    set_user_id(str(user.id))
 
     return CurrentUser(
         id=user.id,

@@ -4,10 +4,22 @@ from __future__ import annotations
 
 from fastapi import Depends, FastAPI
 
-from app.api.v1 import auth, comments, events, notifications, reference, tickets, users
+from app.api.v1 import (
+    auth,
+    comments,
+    events,
+    notifications,
+    reference,
+    service,
+    tickets,
+    users,
+)
 from app.core.config import settings
 from app.core.deps import get_current_user, get_current_user_for_stream
 from app.core.errors import register_exception_handlers
+from app.core.logging import configure_logging
+from app.core.tracing import configure_tracing
+from app.db.session import engine
 from app.middleware import register_middleware
 from app.schemas.common import ProblemDetail
 
@@ -18,6 +30,10 @@ _ERROR_RESPONSES: dict[int | str, dict[str, object]] = {
     "5XX": {"model": ProblemDetail, "description": "Внутренняя ошибка (RFC 9457)"},
 }
 
+# Логирование настраивается до создания приложения: сообщения самого старта
+# должны попасть в тот же формат, что и остальные.
+configure_logging()
+
 app = FastAPI(
     title="HelpDesk API",
     version="0.3.0",
@@ -27,6 +43,7 @@ app = FastAPI(
 
 register_middleware(app)
 register_exception_handlers(app)
+configure_tracing(app, engine)
 
 # Аутентификация обязательна по умолчанию: зависимость навешивается на роутер
 # целиком, а не на отдельные эндпоинты. Забыть её при добавлении нового
@@ -91,14 +108,10 @@ app.include_router(
 )
 
 
-@app.get("/health", tags=["service"], operation_id="health", summary="Проверка живости")
-async def health() -> dict[str, str]:
-    """Проверка живости процесса.
-
-    Готовность зависимостей (PostgreSQL, Valkey) здесь не проверяется —
-    разделение на ``/health/live`` и ``/health/ready`` относится к M8 (ARCH-05).
-    """
-    return {"status": "ok"}
+# Служебные эндпоинты без аутентификации: пробы опрашивает Kubernetes, метрики —
+# Prometheus, и ни тот, ни другой не умеют предъявлять токен. Доступ к ним
+# ограничивается на уровне сети (NetworkPolicy, M9).
+app.include_router(service.router, tags=["service"])
 
 
 __all__ = ["app", "settings"]

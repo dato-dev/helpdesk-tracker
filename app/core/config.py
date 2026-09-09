@@ -124,7 +124,24 @@ class Settings(BaseSettings):
 
     # --- Наблюдаемость ------------------------------------------------------ #
     LOG_LEVEL: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
+    # JSON нужен сборщику логов; при локальной разработке читаемее обычный текст.
     LOG_JSON: bool = True
+
+    # Имя, под которым сервис виден в трассах, метриках и логах. Одно на все
+    # три подсистемы: иначе связать их в интерфейсе наблюдаемости нельзя.
+    SERVICE_NAME: str = "helpdesk-tracker"
+
+    METRICS_ENABLED: bool = True
+    # Адрес /metrics закрывать аутентификацией нельзя — Prometheus её не умеет;
+    # доступ ограничивается на уровне сети (NetworkPolicy в M9).
+    METRICS_PATH: str = "/metrics"
+
+    # Пустой адрес выключает экспорт трасс: локально коллектора обычно нет, и
+    # приложение не должно ни падать, ни ждать таймаута на каждый запрос.
+    OTEL_EXPORTER_OTLP_ENDPOINT: str = ""
+    # Доля трассируемых запросов. Полная запись на нагруженном стенде даёт
+    # объём, который некуда девать; 1.0 оправдана только в разработке.
+    OTEL_TRACES_SAMPLER_RATIO: float = Field(default=1.0, ge=0.0, le=1.0)
 
     @field_validator("JWT_SECRET")
     @classmethod

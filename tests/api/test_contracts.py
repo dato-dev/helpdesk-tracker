@@ -199,5 +199,7 @@ def test_operation_ids_are_unique() -> None:
 def test_no_router_declares_nested_prefix() -> None:
     """Все пути начинаются с /api/v1 или являются служебными (ARCH-09)."""
     paths = {route.path for route in app.routes if isinstance(route, APIRoute)}
-    stray = {p for p in paths if not p.startswith(("/api/v1/", "/health"))}
+    # Служебные пути версии не имеют намеренно: их адреса зашиты в манифесты
+    # Kubernetes и в конфигурацию Prometheus, и менять их с версией API нельзя.
+    stray = {p for p in paths if not p.startswith(("/api/v1/", "/health", "/metrics"))}
     assert not stray, f"пути вне /api/v1: {stray}"

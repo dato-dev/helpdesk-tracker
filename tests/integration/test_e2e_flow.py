@@ -16,6 +16,7 @@ from app.core.deps import ROLE_ADMIN, ROLE_AGENT, get_db
 from app.core.valkey import valkey_dependency
 from app.domain.tickets import TicketStatusCode
 from app.main import app
+from tests.conftest import TEST_BASE_URL
 from tests.factories import PASSWORD, STATUS_IDS, create_user
 
 if TYPE_CHECKING:
@@ -43,7 +44,7 @@ async def e2e_client(pg_session: AsyncSession, pg_valkey: Valkey) -> AsyncIterat
     app.dependency_overrides[get_db] = _db
     app.dependency_overrides[valkey_dependency] = _valkey
     try:
-        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url=TEST_BASE_URL) as client:
             yield client
     finally:
         app.dependency_overrides.clear()

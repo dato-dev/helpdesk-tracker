@@ -29,7 +29,12 @@ PUBLIC_ROUTES = {
     ("POST", "/api/v1/auth/login"),
     ("POST", "/api/v1/auth/register"),
     ("POST", "/api/v1/auth/refresh"),
-    ("GET", "/health"),
+    # Служебные эндпоинты: пробы опрашивает Kubernetes, метрики — Prometheus,
+    # и ни тот, ни другой не умеют предъявлять токен. Доступ к ним
+    # ограничивается на уровне сети (NetworkPolicy, M9).
+    ("GET", "/health/live"),
+    ("GET", "/health/ready"),
+    ("GET", "/metrics"),
 }
 
 
@@ -91,7 +96,8 @@ async def test_route_rejects_anonymous_request(method: str, path: str, client: A
 
 async def test_public_routes_do_not_require_token(client: AsyncClient) -> None:
     """Публичные маршруты остаются доступными без токена."""
-    assert (await client.get("/health")).status_code == 200
+    assert (await client.get("/health/live")).status_code == 200
+    assert (await client.get("/metrics")).status_code == 200
     # Неверные учётные данные — 401, но маршрут обработал запрос, а не отверг
     # его на входе: об этом говорит текст ответа, а не заголовок. RFC 9110
     # требует WWW-Authenticate при любом 401, поэтому он есть в обоих случаях.

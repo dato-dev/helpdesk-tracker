@@ -20,6 +20,17 @@ import pytest
 VALID_SECRET = "Yx7Qm2vK9pLd4RtW8sZa1CfN6hJb3EgU5nMxPvTr0iOy"
 VALID_DB_URL = "postgresql+psycopg://helpdesk:pw@localhost:5432/helpdesk"
 
+# Базовый адрес тестового клиента. Схема и имя хоста выбраны не случайно:
+#
+# https — refresh-токен уходит в cookie с флагом Secure, и хранилище httpx не
+# принимает такую cookie с незащищённого origin'а. По http браузерные сценарии
+# проверяли бы конфигурацию, отличную от боевой.
+#
+# Точка в имени — требование http.cookiejar: для односоставного имени вроде
+# "test" он cookie сохраняет, но обратно не отправляет, и тест выглядит так,
+# будто сервер её не принял.
+TEST_BASE_URL = "https://helpdesk.test"
+
 # conftest.py импортируется раньше тестовых модулей, а те — раньше приложения.
 # Значения нужны, потому что app.core.config валидирует окружение на импорте:
 # без них любой импорт app.* падал бы. Тесты конфигурации всё равно задают
@@ -27,6 +38,10 @@ VALID_DB_URL = "postgresql+psycopg://helpdesk:pw@localhost:5432/helpdesk"
 os.environ.setdefault("DATABASE_URL", VALID_DB_URL)
 os.environ.setdefault("JWT_SECRET", VALID_SECRET)
 os.environ.setdefault("ENVIRONMENT", "ci")
+# Журнал приложения глушится: иначе каждый запрос печатает строку JSON, и вывод
+# упавшего теста тонет в ней. Тесты, которым журнал нужен, поднимают
+# собственный приёмник (фикстура captured_logs).
+os.environ.setdefault("LOG_LEVEL", "CRITICAL")
 
 from fakeredis import FakeAsyncValkey  # noqa: E402
 from httpx import ASGITransport, AsyncClient  # noqa: E402
@@ -190,7 +205,7 @@ async def client(seeded_db: AsyncSession, valkey: FakeAsyncValkey) -> AsyncItera
     app.dependency_overrides[get_db] = _db
     app.dependency_overrides[valkey_dependency] = _valkey
     try:
-        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as http:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url=TEST_BASE_URL) as http:
             yield http
     finally:
         app.dependency_overrides.clear()

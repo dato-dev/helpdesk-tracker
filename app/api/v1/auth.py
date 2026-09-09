@@ -6,7 +6,9 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Cookie, Request, Response, status
+from loguru import logger
 
+from app.core import metrics
 from app.core.config import settings
 from app.core.deps import ROLE_USER, CurrentUserDep, DbDep, ValkeyDep
 from app.core.errors import (
@@ -117,13 +119,17 @@ async def login(
     """Проверить учётные данные и выдать пару токенов."""
     client_ip = request.client.host if request.client else "unknown"
     if not await rate_limit.check_login_allowed(valkey, client_ip, payload.email):
+        metrics.auth_failures_total.labels(reason="rate_limited").inc()
+        logger.warning("Превышен лимит попыток входа", client_ip=client_ip)
         raise RateLimitedError("Слишком много попыток входа, повторите позже")
 
     user = await users_repo.get_by_email(db, payload.email)
     if user is None:
+        metrics.auth_failures_total.labels(reason="unknown_user").inc()
         raise AuthenticationError(_INVALID_CREDENTIALS)
 
     if await rate_limit.is_locked_out(valkey, user.id):
+        metrics.auth_failures_total.labels(reason="locked_out").inc()
         raise RateLimitedError(
             "Учётная запись временно заблокирована из-за неудачных попыток входа"
         )
@@ -131,9 +137,14 @@ async def login(
     verified, updated_hash = verify_and_update_password(payload.password, user.password_hash)
     if not verified:
         await rate_limit.register_failure(valkey, user.id)
+        metrics.auth_failures_total.labels(reason="bad_password").inc()
+        # Логируется идентификатор, а не адрес: адрес — персональные данные, и
+        # в журнале ему не место.
+        logger.warning("Неудачная попытка входа", user_id=str(user.id))
         raise AuthenticationError(_INVALID_CREDENTIALS)
 
     if not user.is_active:
+        metrics.auth_failures_total.labels(reason="inactive").inc()
         raise AuthenticationError(_INVALID_CREDENTIALS)
 
     # Параметры Argon2 ужесточились с прошлого входа — перехэшируем прозрачно.

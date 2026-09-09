@@ -1,0 +1,111 @@
+# Правила алертинга Prometheus для helpdesk-tracker.
+#
+# Каждое правило отвечает на вопрос «что увидит пользователь», а не «какая
+# метрика вышла за порог»: алерт, на который нельзя отреагировать, тренирует
+# дежурного их игнорировать.
+#
+# Длительность `for` подобрана так, чтобы всплеск в одну минуту не будил
+# человека, а устойчивая деградация не пряталась.
+
+groups:
+  - name: helpdesk-availability
+    interval: 30s
+    rules:
+      - alert: HelpdeskServiceDown
+        expr: up{job="helpdesk-tracker"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Сервис не отвечает на сбор метрик"
+          description: >-
+            Экземпляр {{ $labels.instance }} не отдаёт /metrics уже 2 минуты.
+            Проверьте состояние подов и события kubelet.
+
+      - alert: HelpdeskHighErrorRate
+        # Доля пятисоток за пять минут. Порог 5% выбран как уровень, при
+        # котором отказ уже заметен пользователям, но не является полным.
+        expr: |
+          sum(rate(helpdesk_http_requests_total{status=~"5.."}[5m]))
+            / sum(rate(helpdesk_http_requests_total[5m])) > 0.05
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Более 5% запросов завершаются ошибкой сервера"
+          description: >-
+            Текущая доля: {{ $value | humanizePercentage }}. Начните с логов по
+            request_id из ответов с кодом 5xx.
+
+      - alert: HelpdeskSlowResponses
+        # 95-й перцентиль: средняя задержка скрывает медленный хвост, а именно
+        # он определяет впечатление пользователя.
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum by (le, endpoint) (rate(helpdesk_http_request_duration_seconds_bucket[5m]))
+          ) > 1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "95-й перцентиль ответа превысил секунду"
+          description: >-
+            Эндпоинт {{ $labels.endpoint }}: {{ $value | humanizeDuration }}.
+            Сопоставьте с трассами того же периода.
+
+  - name: helpdesk-dependencies
+    interval: 30s
+    rules:
+      - alert: HelpdeskDatabasePoolExhausted
+        # Свободных подключений нет: следующий запрос встанет в очередь. Внешне
+        # это выглядит как медленная база, хотя причина в размере пула.
+        expr: helpdesk_db_pool_connections{state="idle"} == 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Пул подключений к PostgreSQL исчерпан"
+          description: >-
+            Свободных подключений нет пять минут. Либо увеличьте
+            DATABASE_POOL_SIZE, либо ищите незакрытые сессии.
+
+      - alert: HelpdeskNotificationsBacklog
+        # Очередь растёт, если воркер упал или не справляется. По метрикам HTTP
+        # это не видно: приём заявок продолжает работать.
+        expr: helpdesk_notifications_queue_depth > 100
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Очередь уведомлений не разбирается"
+          description: >-
+            В очереди {{ $value }} уведомлений. Проверьте, жив ли воркер
+            рассылки.
+
+  - name: helpdesk-domain
+    interval: 1m
+    rules:
+      - alert: HelpdeskSlaBreaches
+        expr: sum(increase(helpdesk_sla_breaches_total[1h])) > 10
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Растёт число нарушений SLA"
+          description: >-
+            За час зафиксировано {{ $value }} нарушений срока. Это сигнал о
+            нехватке людей на линии, а не о неисправности сервиса.
+
+      - alert: HelpdeskCredentialStuffing
+        # Всплеск неудачных входов при неизменном числе успешных — признак
+        # перебора паролей, а не забывчивости пользователей.
+        expr: sum(rate(helpdesk_auth_failures_total{reason="bad_password"}[5m])) > 1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Всплеск неудачных попыток входа"
+          description: >-
+            {{ $value | humanize }} неудачных попыток в секунду. Проверьте,
+            срабатывает ли ограничение частоты (метрика reason="rate_limited").

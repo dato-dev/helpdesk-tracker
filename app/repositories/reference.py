@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any
 from sqlalchemy import func, select
 
 from app.db.models import Category, Notification, Priority, SLAPolicy, TicketStatus
+from app.domain.notifications import NotificationStatus
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
@@ -72,6 +73,20 @@ async def list_sla(db: AsyncSession) -> list[SLAPolicy]:
     """Вернуть все политики SLA."""
     rows = await db.execute(select(SLAPolicy).order_by(SLAPolicy.name))
     return list(rows.scalars().all())
+
+
+async def count_queued_notifications(db: AsyncSession) -> int:
+    """Сколько уведомлений ждёт отправки.
+
+    Растущая очередь означает, что воркер не справляется или упал; по одним
+    метрикам HTTP это не видно — приём заявок продолжает работать.
+    """
+    total = await db.scalar(
+        select(func.count())
+        .select_from(Notification)
+        .where(Notification.status == NotificationStatus.QUEUED)
+    )
+    return int(total or 0)
 
 
 async def paginate_notifications(

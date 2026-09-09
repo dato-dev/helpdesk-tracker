@@ -607,8 +607,8 @@ Bootstrap подключается с CDN отдельным тегом в ка�
 | ARCH-01 | 🟠 High | Нет слоёв | ✅ M3 |
 | ARCH-02 | 🟠 High | Синхронный SQLAlchemy | ✅ M3 |
 | ARCH-03 | 🟠 High | Конфигурация не валидируется | ✅ M1 |
-| ARCH-04 | 🟡 Medium | Нет наблюдаемости | M8 |
-| ARCH-05 | 🟡 Medium | `/health` фиктивен | M8 |
+| ARCH-04 | 🟡 Medium | Нет наблюдаемости | ✅ M8 |
+| ARCH-05 | 🟡 Medium | `/health` фиктивен | ✅ M8 |
 | ARCH-06 | 🟡 Medium | Valkey не используется | ✅ M4 |
 | ARCH-07 | 🟡 Medium | Вложения не реализованы | M10 |
 | ARCH-08 | 🟡 Medium | Ошибки и пагинация | ✅ M3 |

@@ -8,14 +8,19 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from loguru import logger
+
+from app.core import metrics
 from app.core.clock import utcnow
 from app.core.errors import NotFoundError, PermissionDeniedError, RuleViolationError
 from app.db.models import Comment, Ticket, TicketHistory
 from app.domain.tickets import (
+    SLA_PAUSED_STATUSES,
     TicketStatusCode,
     allowed_transitions,
     can_transition,
     compute_sla_deadlines,
+    is_overdue,
 )
 from app.repositories import reference as reference_repo
 from app.repositories import tickets as tickets_repo
@@ -108,6 +113,13 @@ async def create(
         ticket.due_at = deadlines.resolution_due_at
 
     created = await tickets_repo.add(db, ticket)
+    metrics.tickets_created_total.labels(priority=str(payload.priority_id)).inc()
+    logger.info(
+        "Создана заявка #{ticket_id}",
+        ticket_id=created.id,
+        priority_id=payload.priority_id,
+        sla_policy_id=payload.sla_policy_id,
+    )
     await events.publish(
         valkey,
         events.build(
@@ -179,6 +191,26 @@ async def change_status(
         raise RuleViolationError(
             f"Переход '{current_code}' → '{target_code}' недопустим. Разрешены: {allowed}"
         )
+
+    # Просрочка фиксируется в момент перехода: это единственная точка, где
+    # заявка гарантированно перечитана и сроки актуальны. Полноценный контроль
+    # фоном — задача M10 вместе с воркером эскалации.
+    if target_code not in SLA_PAUSED_STATUSES:
+        now = utcnow()
+        if is_overdue(now, ticket.first_response_due_at):
+            metrics.sla_breaches_total.labels(kind="first_response").inc()
+        if is_overdue(now, ticket.due_at):
+            metrics.sla_breaches_total.labels(kind="resolution").inc()
+
+    metrics.ticket_status_transitions_total.labels(
+        from_status=current.code, to_status=target.code
+    ).inc()
+    logger.info(
+        "Заявка #{ticket_id}: {old} -> {new}",
+        ticket_id=ticket_id,
+        old=current.code,
+        new=target.code,
+    )
 
     previous = ticket.status_id
     ticket.status_id = target.id
