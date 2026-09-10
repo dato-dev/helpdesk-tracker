@@ -706,7 +706,8 @@
         "enum": [
           "email",
           "webhook",
-          "telegram"
+          "telegram",
+          "mattermost"
         ],
         "title": "NotificationChannel",
         "type": "string"

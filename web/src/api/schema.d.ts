@@ -1444,7 +1444,7 @@ export interface components {
          *     воркер получал канал, которого не существует (DATA-09).
          * @enum {string}
          */
-        NotificationChannel: "email" | "webhook" | "telegram";
+        NotificationChannel: "email" | "webhook" | "telegram" | "mattermost";
         /**
          * NotificationIn
          * @description Постановка уведомления в очередь.

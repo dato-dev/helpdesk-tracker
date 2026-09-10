@@ -50,7 +50,7 @@ Authorization Code Flow с PKCE; `state`, `nonce` и `code_verifier` прове�
 HMAC-SHA256: заголовок `X-Helpdesk-Signature` содержит `sha256=<hex>` от строки
 `<timestamp>.<тело запроса>`, отметка времени — в `X-Helpdesk-Timestamp`.
 
- * OpenAPI spec version: 2.0.0
+ * OpenAPI spec version: 2.1.0
  */
 
 /**
@@ -67,4 +67,5 @@ export const NotificationChannel = {
   email: 'email',
   webhook: 'webhook',
   telegram: 'telegram',
+  mattermost: 'mattermost',
 } as const;
