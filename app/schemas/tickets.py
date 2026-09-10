@@ -8,7 +8,9 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
+from app.domain.audit import AuditAction
 from app.schemas.reference import CategoryOut, PriorityOut, SLAOut, StatusOut
+from app.schemas.teams import TeamOut
 from app.schemas.users import UserOut
 
 Subject = Annotated[str, StringConstraints(min_length=5, max_length=200)]
@@ -23,11 +25,30 @@ class TicketCreate(BaseModel):
     (SEC-02).
     """
 
-    subject: Subject
-    body: Body
-    priority_id: Annotated[int, Field(ge=1)]
-    category_id: int | None = None
-    sla_policy_id: int | None = None
+    model_config = ConfigDict(
+        json_schema_extra={
+            "examples": [
+                {
+                    "subject": "Не открывается корпоративный портал",
+                    "body": "При входе появляется ошибка 502. Воспроизводится с трёх машин.",
+                    "priority_id": 2,
+                    "category_id": 1,
+                    "sla_policy_id": 1,
+                }
+            ]
+        }
+    )
+
+    subject: Subject = Field(description="Краткая формулировка проблемы")
+    body: Body = Field(description="Подробное описание: что сделали и что получили")
+    priority_id: Annotated[int, Field(ge=1, description="Идентификатор из справочника приоритетов")]
+    category_id: int | None = Field(
+        default=None,
+        description="Категория. Определяет команду, в очередь которой попадёт заявка",
+    )
+    sla_policy_id: int | None = Field(
+        default=None, description="Политика SLA. Задаёт сроки первого ответа и решения"
+    )
 
 
 class TicketUpdate(BaseModel):
@@ -56,9 +77,18 @@ class TicketStatusChange(BaseModel):
 
 
 class TicketAssign(BaseModel):
-    """Назначение исполнителя."""
+    """Назначение исполнителя.
 
-    assignee_id: UUID | None = None
+    ``null`` снимает исполнителя и возвращает заявку в очередь команды.
+    """
+
+    model_config = ConfigDict(
+        json_schema_extra={"examples": [{"assignee_id": "6f1b0d2e-6a4c-4f3f-9c5e-2b0a1d7c8e93"}]}
+    )
+
+    assignee_id: UUID | None = Field(
+        default=None, description="Сотрудник поддержки; null — снять исполнителя"
+    )
 
 
 class TicketOut(BaseModel):
@@ -78,10 +108,17 @@ class TicketOut(BaseModel):
     priority_id: int
     category_id: int | None
     sla_policy_id: int | None
+    team_id: int | None
     requester_id: UUID
     assignee_id: UUID | None
     first_response_due_at: datetime | None
     due_at: datetime | None
+    # Момент первого ответа сотрудника: по нему видно, соблюдён ли первый срок
+    # SLA, без обращения к переписке.
+    first_responded_at: datetime | None
+    # Проставлены, если нарушение срока зафиксировано воркером эскалации.
+    first_response_breached_at: datetime | None
+    resolution_breached_at: datetime | None
     created_at: datetime
     updated_at: datetime
 
@@ -91,6 +128,7 @@ class TicketOut(BaseModel):
     sla_policy: SLAOut | None = None
     requester: UserOut | None = None
     assignee: UserOut | None = None
+    team: TeamOut | None = None
 
 
 class CommentCreate(BaseModel):
@@ -114,13 +152,19 @@ class CommentOut(BaseModel):
 
 
 class HistoryOut(BaseModel):
-    """Запись журнала изменений."""
+    """Запись журнала изменений.
+
+    Одна запись — одно изменившееся поле. Правки, внесённые одной операцией,
+    несут общий ``changeset_id`` (DATA-08).
+    """
 
     model_config = ConfigDict(from_attributes=True)
 
     id: int
     ticket_id: int
-    actor_id: UUID | None
+    actor_id: UUID | None = Field(description="Автор изменения; null — изменение внесла система")
+    action: AuditAction = Field(description="Что произошло: создание, правка, смена статуса, ...")
+    changeset_id: UUID | None = Field(description="Пакет правок, внесённых одной операцией")
     field: str
     old_value: str | None
     new_value: str | None

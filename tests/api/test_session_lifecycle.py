@@ -109,7 +109,7 @@ async def test_logout_revokes_access_token(client: AsyncClient) -> None:
     issued = await _tokens(client)
     headers = {"Authorization": f"Bearer {issued['access_token']}"}
     assert (await client.get("/api/v1/auth/me", headers=headers)).status_code == 200
-    assert (await client.post("/api/v1/auth/logout", headers=headers)).status_code == 204
+    assert (await client.post("/api/v1/auth/logout", headers=headers)).status_code == 200
     assert (await client.get("/api/v1/auth/me", headers=headers)).status_code == 401
 
 

@@ -106,6 +106,16 @@ def test_alerts_reference_existing_metrics() -> None:
         "helpdesk_notifications_queue_depth",
         "helpdesk_sla_breaches_total",
         "helpdesk_auth_failures_total",
+        # Фоновая доставка (M10): отказ воркера не виден по метрикам HTTP —
+        # приём заявок продолжает работать, а уведомления молча не уходят.
+        "helpdesk_notifications_sent_total",
+        "helpdesk_notifications_failed_total",
+        "helpdesk_notifications_dead_total",
+        "helpdesk_notification_delivery_seconds",
+        "helpdesk_sla_escalations_total",
+        "helpdesk_worker_iterations_total",
+        "helpdesk_worker_errors_total",
+        "helpdesk_worker_last_success_timestamp",
     ],
 )
 def test_key_metric_is_watched(metric_name: str) -> None:

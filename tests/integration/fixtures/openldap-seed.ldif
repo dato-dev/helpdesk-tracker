@@ -1,0 +1,41 @@
+dn: ou=people,dc=example,dc=com
+objectClass: organizationalUnit
+ou: people
+
+dn: ou=groups,dc=example,dc=com
+objectClass: organizationalUnit
+ou: groups
+
+dn: uid=ivanov,ou=people,dc=example,dc=com
+objectClass: inetOrgPerson
+uid: ivanov
+cn: Иван Иванов
+sn: Иванов
+mail: ivanov@example.com
+userPassword: Пароль-Ивана-2026
+
+dn: uid=petrov,ou=people,dc=example,dc=com
+objectClass: inetOrgPerson
+uid: petrov
+cn: Пётр Петров
+sn: Петров
+mail: petrov@example.com
+userPassword: Пароль-Петра-2026
+
+dn: uid=sidorov,ou=people,dc=example,dc=com
+objectClass: inetOrgPerson
+uid: sidorov
+cn: Сидор Сидоров
+sn: Сидоров
+mail: sidorov@example.com
+userPassword: Пароль-Сидора-2026
+
+dn: cn=helpdesk-agents,ou=groups,dc=example,dc=com
+objectClass: groupOfNames
+cn: helpdesk-agents
+member: uid=ivanov,ou=people,dc=example,dc=com
+
+dn: cn=marketing,ou=groups,dc=example,dc=com
+objectClass: groupOfNames
+cn: marketing
+member: uid=petrov,ou=people,dc=example,dc=com

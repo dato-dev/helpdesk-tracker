@@ -83,9 +83,84 @@ groups:
             В очереди {{ $value }} уведомлений. Проверьте, жив ли воркер
             рассылки.
 
+  - name: helpdesk-workers
+    interval: 1m
+    rules:
+      - alert: HelpdeskWorkerStalled
+        # Отметка последнего успешного прохода замирает, когда цикл падает на
+        # каждой итерации. Счётчик проходов в этом случае продолжает расти, и по
+        # нему отказ не виден.
+        expr: time() - helpdesk_worker_last_success_timestamp > 300
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Фоновый цикл {{ $labels.loop }} не завершал проход успешно"
+          description: >-
+            Последний успешный проход был {{ $value | humanizeDuration }} назад.
+            Уведомления перестают уходить молча: приём заявок при этом работает.
+
+      - alert: HelpdeskWorkerErrors
+        expr: sum by (loop) (rate(helpdesk_worker_errors_total[5m])) > 0.1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Цикл {{ $labels.loop }} регулярно завершается ошибкой"
+          description: >-
+            {{ $value | humanize }} отказов в секунду. Смотрите журнал воркера:
+            причина почти всегда во внешней системе — базе, Valkey или SMTP.
+
+      - alert: HelpdeskUndeliveredNotifications
+        # Уведомление, исчерпавшее попытки, потеряно для получателя: дальше его
+        # разбирают вручную. Один случай — повод посмотреть, десяток — авария
+        # интеграции.
+        expr: helpdesk_notifications_dead_total > 10
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Накапливаются недоставленные уведомления"
+          description: >-
+            {{ $value }} уведомлений исчерпали попытки доставки. Проверьте
+            доступность SMTP-сервера и адреса подписок webhook.
+
+      - alert: HelpdeskDeliveryFailureRate
+        # Доля неудачных попыток по каналу. Отдельно от счётчика недоставленных:
+        # тот сработает через часы повторов, а этот — сразу.
+        expr: |
+          sum by (channel) (rate(helpdesk_notifications_failed_total[10m]))
+            / clamp_min(
+                sum by (channel) (rate(helpdesk_notifications_failed_total[10m]))
+                  + sum by (channel) (rate(helpdesk_notifications_sent_total[10m])),
+                0.001
+              ) > 0.5
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Более половины отправок канала {{ $labels.channel }} неуспешны"
+          description: >-
+            Текущая доля: {{ $value | humanizePercentage }}. Канал деградировал;
+            повторы отложат, но не решат проблему.
+
   - name: helpdesk-domain
     interval: 1m
     rules:
+      - alert: HelpdeskSlaEscalations
+        # Эскалации фонового контроля: нарушения по заявкам, которых никто не
+        # трогал. Отличаются от helpdesk_sla_breaches_total тем, что счётчик там
+        # растёт и при обычной работе с просроченной заявкой.
+        expr: sum(increase(helpdesk_sla_escalations_total[1h])) > 5
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Заявки нарушают сроки, оставаясь без внимания"
+          description: >-
+            За час эскалировано {{ $value }} заявок, к которым никто не
+            обращался. Проверьте распределение очередей по командам.
+
       - alert: HelpdeskSlaBreaches
         expr: sum(increase(helpdesk_sla_breaches_total[1h])) > 10
         for: 5m

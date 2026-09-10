@@ -85,5 +85,8 @@ async def test_logout_clears_cookie(client: AsyncClient) -> None:
     logout = await client.post(
         "/api/v1/auth/logout", headers={"Authorization": f"Bearer {issued['access_token']}"}
     )
-    assert logout.status_code == 204
+    # 200, а не 204: с M11 выход возвращает тело — в нём приходит адрес выхода
+    # на стороне провайдера, когда сессия открыта через SSO.
+    assert logout.status_code == 200
+    assert logout.json()["end_session_url"] is None
     assert not client.cookies.get(COOKIE)

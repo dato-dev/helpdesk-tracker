@@ -11,6 +11,7 @@ import { useTranslation } from 'react-i18next';
 import { PageHeader } from '@/components/page-header';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { CategoriesTab } from '@/features/admin/components/categories-tab';
+import { IdentityTab } from '@/features/admin/components/identity-tab';
 import { PrioritiesTab } from '@/features/admin/components/priorities-tab';
 import { SlaTab } from '@/features/admin/components/sla-tab';
 import { StatusesTab } from '@/features/admin/components/statuses-tab';
@@ -30,6 +31,7 @@ export function AdminPage() {
           <TabsTrigger value="priorities">{t('admin.priorities')}</TabsTrigger>
           <TabsTrigger value="sla">{t('admin.sla')}</TabsTrigger>
           <TabsTrigger value="users">{t('admin.users')}</TabsTrigger>
+          <TabsTrigger value="identity">{t('admin.identity')}</TabsTrigger>
         </TabsList>
 
         <TabsContent value="categories">
@@ -46,6 +48,9 @@ export function AdminPage() {
         </TabsContent>
         <TabsContent value="users">
           <UsersTab />
+        </TabsContent>
+        <TabsContent value="identity">
+          <IdentityTab />
         </TabsContent>
       </Tabs>
     </div>

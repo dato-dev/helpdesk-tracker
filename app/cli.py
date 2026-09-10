@@ -6,6 +6,7 @@
     uv run helpdesk set-password user@example.com
     uv run helpdesk check-config
     uv run helpdesk export-openapi web/openapi.json
+    uv run helpdesk worker
 
 Команда ``create-admin`` решает проблему первой учётной записи: регистрация
 через API выдаёт только роль ``user``, а назначить ``admin`` может лишь
@@ -192,6 +193,17 @@ def _prompt_password() -> str | None:
     return password
 
 
+def _worker() -> int:
+    """Запустить фоновые задачи: доставку уведомлений и контроль сроков SLA.
+
+    Отдельный процесс, а не поток внутри веб-приложения: реплик API несколько, и
+    каждая запускала бы собственный экземпляр воркера, дублируя отправку.
+    """
+    from app.workers.runner import run  # noqa: PLC0415
+
+    return run()
+
+
 def _generate_secret() -> int:
     """Напечатать пригодный для JWT_SECRET ключ."""
     print(secrets.token_urlsafe(48))  # noqa: T201
@@ -212,6 +224,7 @@ def main() -> int:
     set_password.add_argument("email", help="Email существующего пользователя")
 
     sub.add_parser("check-config", help="Проверить конфигурацию окружения")
+    sub.add_parser("worker", help="Запустить фоновые задачи (уведомления, SLA)")
     sub.add_parser("generate-secret", help="Сгенерировать значение для JWT_SECRET")
 
     export = sub.add_parser("export-openapi", help="Выгрузить схему OpenAPI в файл")
@@ -226,6 +239,8 @@ def main() -> int:
         return _check_config()
     if args.command == "export-openapi":
         return _export_openapi(args.path)
+    if args.command == "worker":
+        return _worker()
     return _generate_secret()
 
 

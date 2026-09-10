@@ -51,6 +51,10 @@ class TokenPair:
 
     access_token: str
     refresh_token: str
+    # Идентификатор сессии. Возвращается наружу, чтобы вызывающий мог привязать
+    # к сессии внешние сведения — например, сессию у OIDC-провайдера, которую
+    # предстоит закрыть при выходе (M11).
+    session_id: str
 
 
 def _ttl_seconds(payload: dict[str, object]) -> int:
@@ -70,7 +74,7 @@ async def issue_pair(valkey: Valkey, user_id: object) -> TokenPair:
     refresh = create_refresh_token(str(user_id), session_id)
     payload = decode_token(refresh, expected_type="refresh")
     await valkey.set(_SESSION_KEY.format(sid=session_id), payload["jti"], ex=_ttl_seconds(payload))
-    return TokenPair(create_access_token(str(user_id), session_id), refresh)
+    return TokenPair(create_access_token(str(user_id), session_id), refresh, session_id)
 
 
 async def rotate(valkey: Valkey, refresh_token: str) -> tuple[TokenPair, str]:
@@ -96,7 +100,7 @@ async def rotate(valkey: Valkey, refresh_token: str) -> tuple[TokenPair, str]:
     new_refresh = create_refresh_token(user_id, session_id)
     new_payload = decode_token(new_refresh, expected_type="refresh")
     await valkey.set(key, new_payload["jti"], ex=_ttl_seconds(new_payload))
-    return TokenPair(create_access_token(user_id, session_id), new_refresh), user_id
+    return TokenPair(create_access_token(user_id, session_id), new_refresh, session_id), user_id
 
 
 async def revoke_session(valkey: Valkey, access_payload: dict[str, object]) -> None:

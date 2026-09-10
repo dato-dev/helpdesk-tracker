@@ -394,6 +394,234 @@
           }
         }
       ]
+    },
+    {
+      "id": 400,
+      "type": "row",
+      "title": "Фоновая доставка",
+      "gridPos": {
+        "x": 0,
+        "y": 27,
+        "w": 24,
+        "h": 1
+      },
+      "collapsed": false
+    },
+    {
+      "id": 10,
+      "title": "Доставка уведомлений",
+      "type": "timeseries",
+      "description": "Отправлено против неудачных попыток. Расхождение линий показывает, какой канал деградирует.",
+      "gridPos": {
+        "x": 0,
+        "y": 28,
+        "w": 8,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "sum by (channel) (rate(helpdesk_notifications_sent_total[5m]))",
+          "legendFormat": "доставлено: {{channel}}",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          }
+        },
+        {
+          "expr": "sum by (channel, outcome) (rate(helpdesk_notifications_failed_total[5m]))",
+          "legendFormat": "неудача: {{channel}} / {{outcome}}",
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          }
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "title": "Недоставленные уведомления",
+      "type": "timeseries",
+      "description": "Исчерпали попытки. Растущее значение означает, что получатель недоступен дольше, чем рассчитана политика повторов, и сообщения потеряны — их разбирают вручную.",
+      "gridPos": {
+        "x": 8,
+        "y": 28,
+        "w": 8,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "helpdesk_notifications_dead_total",
+          "legendFormat": "в списке недоставленных",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          }
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "title": "Длительность доставки",
+      "type": "timeseries",
+      "description": "95-й перцентиль попытки. Рост по каналу webhook обычно означает медленного получателя, а не нашу проблему.",
+      "gridPos": {
+        "x": 16,
+        "y": 28,
+        "w": 8,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, sum by (le, channel) (rate(helpdesk_notification_delivery_seconds_bucket[5m])))",
+          "legendFormat": "p95 {{channel}}",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          }
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "title": "Проходы фоновых циклов",
+      "type": "timeseries",
+      "description": "Счётчик растёт и при цикле, падающем на каждой итерации, — поэтому рядом показаны ошибки.",
+      "gridPos": {
+        "x": 0,
+        "y": 36,
+        "w": 8,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "sum by (loop) (rate(helpdesk_worker_iterations_total[5m]))",
+          "legendFormat": "проходов: {{loop}}",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          }
+        },
+        {
+          "expr": "sum by (loop) (rate(helpdesk_worker_errors_total[5m]))",
+          "legendFormat": "ошибок: {{loop}}",
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          }
+        }
+      ]
+    },
+    {
+      "id": 14,
+      "title": "Давность успешного прохода",
+      "type": "timeseries",
+      "description": "Главный ответ на вопрос «воркер жив?». У остановленного цикла значение растёт линейно.",
+      "gridPos": {
+        "x": 8,
+        "y": 36,
+        "w": 8,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "time() - helpdesk_worker_last_success_timestamp",
+          "legendFormat": "{{loop}}",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          }
+        }
+      ]
+    },
+    {
+      "id": 15,
+      "title": "Эскалации по срокам SLA",
+      "type": "timeseries",
+      "description": "Сколько нарушений зафиксировал фоновый контроль. Отличается от helpdesk_sla_breaches_total тем, что считает только заявки, которые никто не трогал.",
+      "gridPos": {
+        "x": 16,
+        "y": 36,
+        "w": 8,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "sum by (kind) (increase(helpdesk_sla_escalations_total[1h]))",
+          "legendFormat": "{{kind}}",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          }
+        }
+      ]
     }
   ]
 }

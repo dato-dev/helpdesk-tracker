@@ -58,6 +58,9 @@ async def test_creates_admin_with_role(
         .scalars()
         .one()
     )
+    # Учётная запись, заведённая командой, обслуживается локальным паролем:
+    # NULL здесь означал бы, что она пришла из внешнего каталога (M11).
+    assert user.password_hash is not None
     assert verify_password(PASSWORD, user.password_hash)
 
     role_names = await pg_session.execute(

@@ -12,7 +12,12 @@ import { useQueryClient } from '@tanstack/react-query';
 import { createContext, use, useCallback, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 
-import { getCurrentUser, login as loginRequest, logout as logoutRequest } from '@/api/generated';
+import {
+  completeSsoLogin,
+  getCurrentUser,
+  login as loginRequest,
+  logout as logoutRequest,
+} from '@/api/generated';
 import type { MeOut } from '@/api/model';
 import { clearAccessToken, setAccessToken } from '@/lib/auth-store';
 
@@ -37,6 +42,12 @@ interface SessionContextValue {
   isStaff: boolean;
   isAdmin: boolean;
   signIn: (email: string, password: string) => Promise<void>;
+  /**
+   * Завершение входа через внешнего провайдера: код авторизации меняется на
+   * сессию системы. Токены провайдера сюда не попадают — приложение работает
+   * только со своими.
+   */
+  signInWithSso: (code: string, state: string) => Promise<void>;
   signOut: () => Promise<void>;
 }
 
@@ -88,9 +99,19 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [loadProfile],
   );
 
+  const signInWithSso = useCallback(
+    async (code: string, state: string) => {
+      const tokens = await completeSsoLogin({ code, state });
+      setAccessToken(tokens.access_token);
+      await loadProfile();
+    },
+    [loadProfile],
+  );
+
   const signOut = useCallback(async () => {
+    let endSessionUrl: string | null = null;
     try {
-      await logoutRequest();
+      endSessionUrl = (await logoutRequest()).end_session_url ?? null;
     } finally {
       // Локальное состояние очищается в любом случае: если сервер недоступен,
       // держать пользователя в интерфейсе с мёртвой сессией бессмысленно.
@@ -98,6 +119,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setUser(null);
       setStatus('anonymous');
       queryClient.clear();
+    }
+
+    // Сессия у провайдера остаётся открытой после закрытия нашей: без перехода
+    // по этому адресу нажатие «Войти» немедленно вернёт пользователя обратно,
+    // не спросив ничего.
+    if (endSessionUrl) {
+      window.location.assign(endSessionUrl);
     }
   }, [queryClient]);
 
@@ -110,9 +138,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       isStaff: roles.some((role) => STAFF_ROLES.includes(role)),
       isAdmin: roles.includes(ROLE_ADMIN),
       signIn,
+      signInWithSso,
       signOut,
     };
-  }, [status, user, signIn, signOut]);
+  }, [status, user, signIn, signInWithSso, signOut]);
 
   return <SessionContext value={value}>{children}</SessionContext>;
 }

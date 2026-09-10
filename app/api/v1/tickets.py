@@ -7,6 +7,9 @@
 
 from __future__ import annotations
 
+from typing import Annotated
+from uuid import UUID
+
 from fastapi import APIRouter, Query, status
 
 from app.core.deps import CurrentUserDep, DbDep, PaginationDep, StaffDep, ValkeyDep
@@ -15,6 +18,7 @@ from app.schemas.tickets import (
     CommentCreate,
     CommentOut,
     HistoryOut,
+    TicketAssign,
     TicketCreate,
     TicketOut,
     TicketStatusChange,
@@ -35,17 +39,25 @@ async def list_tickets(
     db: DbDep,
     user: CurrentUserDep,
     page: PaginationDep,
-    q: str | None = Query(None, description="Поиск по теме и описанию"),
-    priority_id: int | None = None,
-    status_id: int | None = None,
+    q: Annotated[str | None, Query(description="Поиск по теме и описанию")] = None,
+    priority_id: Annotated[int | None, Query(description="Фильтр по приоритету")] = None,
+    status_id: Annotated[int | None, Query(description="Фильтр по статусу")] = None,
+    assignee_id: Annotated[UUID | None, Query(description="Фильтр по исполнителю")] = None,
+    team_id: Annotated[int | None, Query(description="Очередь команды")] = None,
 ) -> Page[TicketOut]:
-    """Вернуть страницу заявок, доступных текущему пользователю."""
+    """Вернуть страницу заявок, доступных текущему пользователю.
+
+    Роль ``user`` видит только свои заявки: фильтры сужают эту выборку, но
+    расширить её не могут.
+    """
     items, total = await service.search(
         db,
         user,
         query=q,
         priority_id=priority_id,
         status_id=status_id,
+        assignee_id=assignee_id,
+        team_id=team_id,
         limit=page.limit,
         offset=page.offset,
     )
@@ -89,14 +101,35 @@ async def get_ticket(ticket_id: int, db: DbDep, user: CurrentUserDep) -> TicketO
     summary="Изменить поля заявки",
 )
 async def update_ticket(
-    ticket_id: int, payload: TicketUpdate, db: DbDep, user: CurrentUserDep
+    ticket_id: int, payload: TicketUpdate, db: DbDep, valkey: ValkeyDep, user: CurrentUserDep
 ) -> TicketOut:
     """Обновить переданные поля заявки.
 
     PATCH, а не PUT: схема допускает частичное обновление, а PUT по семантике
     заменяет представление целиком.
+
+    Каждое изменённое поле попадает в журнал заявки отдельной записью с общим
+    идентификатором пакета правок (DATA-08).
     """
-    return TicketOut.model_validate(await service.update(db, ticket_id, payload, user))
+    return TicketOut.model_validate(await service.update(db, valkey, ticket_id, payload, user))
+
+
+@router.patch(
+    "/{ticket_id}/assign",
+    response_model=TicketOut,
+    operation_id="assignTicket",
+    summary="Назначить исполнителя",
+)
+async def assign_ticket(
+    ticket_id: int, payload: TicketAssign, db: DbDep, valkey: ValkeyDep, user: StaffDep
+) -> TicketOut:
+    """Назначить или снять исполнителя заявки.
+
+    Доступно только сотрудникам поддержки: заявитель не должен распоряжаться
+    очередью. Исполнителем может стать лишь активный сотрудник с ролью ``agent``
+    или ``admin``.
+    """
+    return TicketOut.model_validate(await service.assign(db, valkey, ticket_id, payload, user))
 
 
 @router.delete(

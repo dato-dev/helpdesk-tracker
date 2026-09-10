@@ -29,6 +29,12 @@ PUBLIC_ROUTES = {
     ("POST", "/api/v1/auth/login"),
     ("POST", "/api/v1/auth/register"),
     ("POST", "/api/v1/auth/refresh"),
+    # Вход через внешнего провайдера — это тоже вход, и токена на него ещё нет.
+    # Список провайдеров нужен экрану входа, чтобы нарисовать кнопки; адрес
+    # авторизации и обмен кода — сами шаги входа (M11).
+    ("GET", "/api/v1/auth/sso/providers"),
+    ("POST", "/api/v1/auth/sso/{code}/authorize"),
+    ("POST", "/api/v1/auth/sso/callback"),
     # Служебные эндпоинты: пробы опрашивает Kubernetes, метрики — Prometheus,
     # и ни тот, ни другой не умеют предъявлять токен. Доступ к ним
     # ограничивается на уровне сети (NetworkPolicy, M9).

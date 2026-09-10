@@ -10,7 +10,7 @@ from loguru import logger
 
 from app.core import metrics
 from app.core.config import settings
-from app.core.deps import ROLE_USER, CurrentUserDep, DbDep, ValkeyDep
+from app.core.deps import ROLE_USER, CurrentUserDep, DbDep, OidcDep, ValkeyDep
 from app.core.errors import (
     AuthenticationError,
     ConflictError,
@@ -19,10 +19,15 @@ from app.core.errors import (
 )
 from app.core.security import TokenError, hash_password, verify_and_update_password
 from app.db.models import User, UserRole
+from app.domain.identity import ProviderKind
+from app.repositories import identity as identity_repo
 from app.repositories import users as users_repo
 from app.schemas.auth import LoginIn, MeOut, RefreshIn, RegisterIn, TokenOut
+from app.schemas.identity import ExternalIdentityOut, LogoutOut
 from app.services import auth as auth_service
+from app.services import ldap as ldap_service
 from app.services import rate_limit
+from app.services import sso as sso_service
 
 router = APIRouter()
 
@@ -40,7 +45,7 @@ REFRESH_COOKIE_PATH = "/api/v1/auth"
 RefreshCookie = Annotated[str | None, Cookie(alias=settings.REFRESH_COOKIE_NAME)]
 
 
-def _token_response(response: Response, pair: auth_service.TokenPair) -> TokenOut:
+def issue_token_response(response: Response, pair: auth_service.TokenPair) -> TokenOut:
     """Собрать ответ с парой токенов и обновить cookie сессии.
 
     Refresh-токен уходит в httpOnly-cookie: браузерный клиент держит
@@ -65,6 +70,17 @@ def _token_response(response: Response, pair: auth_service.TokenPair) -> TokenOu
         refresh_token=pair.refresh_token,
         expires_in=settings.ACCESS_TOKEN_TTL_MINUTES * 60,
     )
+
+
+async def _is_directory_backed(db: DbDep, user: User) -> bool:
+    """Обслуживается ли учётная запись внешним каталогом.
+
+    Если да, локальный пароль для неё не применяется — даже когда он есть.
+    Иначе увольнение, оформленное в каталоге, обходилось бы паролем, который
+    когда-то был задан в системе, и весь смысл единого источника пропадал бы.
+    """
+    identities = await identity_repo.list_for_user(db, user.id)
+    return any(item.provider.kind is ProviderKind.LDAP for item in identities)
 
 
 @router.post(
@@ -124,15 +140,29 @@ async def login(
         raise RateLimitedError("Слишком много попыток входа, повторите позже")
 
     user = await users_repo.get_by_email(db, payload.email)
-    if user is None:
-        metrics.auth_failures_total.labels(reason="unknown_user").inc()
-        raise AuthenticationError(_INVALID_CREDENTIALS)
 
-    if await rate_limit.is_locked_out(valkey, user.id):
+    if user is not None and await rate_limit.is_locked_out(valkey, user.id):
         metrics.auth_failures_total.labels(reason="locked_out").inc()
         raise RateLimitedError(
             "Учётная запись временно заблокирована из-за неудачных попыток входа"
         )
+
+    # Каталог имеет приоритет: он проверяет пароль сам и знает, уволен ли
+    # человек. Сюда же попадает случай, когда учётной записи у нас ещё нет — она
+    # заведётся при первом успешном входе.
+    if user is None or await _is_directory_backed(db, user):
+        found = await _login_through_directory(db, valkey, payload, user)
+        if found is not None:
+            return issue_token_response(response, await auth_service.issue_pair(valkey, found.id))
+        metrics.auth_failures_total.labels(reason="unknown_user").inc()
+        raise AuthenticationError(_INVALID_CREDENTIALS)
+
+    if user.password_hash is None:
+        # Учётная запись обслуживается внешним каталогом: локального пароля у неё
+        # нет. Ответ тот же, что на неверный пароль, — иначе эндпоинт сообщал бы
+        # анониму, какие адреса принадлежат сотрудникам организации (SEC-06).
+        metrics.auth_failures_total.labels(reason="sso_only").inc()
+        raise AuthenticationError(_INVALID_CREDENTIALS)
 
     verified, updated_hash = verify_and_update_password(payload.password, user.password_hash)
     if not verified:
@@ -153,7 +183,30 @@ async def login(
         await db.commit()
 
     await rate_limit.reset_failures(valkey, user.id)
-    return _token_response(response, await auth_service.issue_pair(valkey, user.id))
+    return issue_token_response(response, await auth_service.issue_pair(valkey, user.id))
+
+
+async def _login_through_directory(
+    db: DbDep, valkey: ValkeyDep, payload: LoginIn, user: User | None
+) -> User | None:
+    """Попробовать войти через каталоги. ``None`` — ни один не знает этого адреса.
+
+    Отказ каталога считается неудачной попыткой входа: иначе блокировка учётной
+    записи обходилась бы простым переключением на этот путь.
+    """
+    try:
+        found = await ldap_service.authenticate(db, payload.email, payload.password)
+    except AuthenticationError:
+        if user is not None:
+            await rate_limit.register_failure(valkey, user.id)
+        metrics.auth_failures_total.labels(reason="directory_rejected").inc()
+        raise
+
+    if found is None:
+        return None
+    if user is not None:
+        await rate_limit.reset_failures(valkey, user.id)
+    return found
 
 
 @router.post(
@@ -191,7 +244,7 @@ async def refresh(
     if user is None or not user.is_active:
         raise AuthenticationError("Учётная запись недоступна")
 
-    return _token_response(response, pair)
+    return issue_token_response(response, pair)
 
 
 @router.get(
@@ -215,14 +268,46 @@ async def me(user: CurrentUserDep) -> MeOut:
     )
 
 
+@router.get(
+    "/identities",
+    response_model=list[ExternalIdentityOut],
+    operation_id="listMyIdentities",
+    summary="Связи с внешними каталогами",
+)
+async def identities(user: CurrentUserDep, db: DbDep) -> list[ExternalIdentityOut]:
+    """Показать, с какими внешними каталогами связана учётная запись.
+
+    Нужно самому пользователю: увидеть, что вход возможен и по паролю, и через
+    провайдера, — и администратору при разборе обращения «не могу войти».
+    """
+    return [
+        ExternalIdentityOut(
+            provider_code=item.provider.code,
+            provider_name=item.provider.name,
+            subject=item.subject,
+            email=item.email,
+            created_at=item.created_at,
+            last_login_at=item.last_login_at,
+        )
+        for item in await identity_repo.list_for_user(db, user.id)
+    ]
+
+
 @router.post(
     "/logout",
-    status_code=status.HTTP_204_NO_CONTENT,
+    response_model=LogoutOut,
     operation_id="logout",
     summary="Завершить сессию",
 )
-async def logout(response: Response, user: CurrentUserDep, valkey: ValkeyDep) -> None:
-    """Закрыть сессию, отозвать предъявленный access-токен и убрать cookie."""
+async def logout(
+    response: Response, user: CurrentUserDep, db: DbDep, valkey: ValkeyDep, oidc: OidcDep
+) -> LogoutOut:
+    """Закрыть сессию, отозвать предъявленный access-токен и убрать cookie.
+
+    Если сессия открыта через внешнего провайдера, в ответе приходит адрес
+    выхода на его стороне: без перехода по нему нажатие «Войти» немедленно
+    вернёт пользователя обратно — сессия у провайдера осталась открытой.
+    """
     response.delete_cookie(
         key=settings.REFRESH_COOKIE_NAME,
         path=REFRESH_COOKIE_PATH,
@@ -230,7 +315,9 @@ async def logout(response: Response, user: CurrentUserDep, valkey: ValkeyDep) ->
         secure=settings.REFRESH_COOKIE_SECURE,
         samesite=settings.REFRESH_COOKIE_SAMESITE,
     )
+    end_session = await sso_service.end_session_url(db, valkey, oidc, user.session_id)
     await auth_service.revoke_session(
         valkey,
         {"sid": user.session_id, "jti": user.token_id, "exp": user.token_expires_at},
     )
+    return LogoutOut(end_session_url=end_session)

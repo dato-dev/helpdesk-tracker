@@ -1,0 +1,72 @@
+{
+  "realm": "helpdesk",
+  "enabled": true,
+  "sslRequired": "none",
+  "registrationAllowed": false,
+  "loginTheme": "keycloak",
+  "groups": [
+    { "name": "helpdesk-agents" },
+    { "name": "helpdesk-admins" },
+    { "name": "marketing" }
+  ],
+  "clients": [
+    {
+      "clientId": "helpdesk-app",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "secret": "test-client-secret-value",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": ["*"],
+      "webOrigins": ["*"],
+      "attributes": {
+        "post.logout.redirect.uris": "+",
+        "pkce.code.challenge.method": "S256"
+      },
+      "protocolMappers": [
+        {
+          "name": "groups",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-group-membership-mapper",
+          "consentRequired": false,
+          "config": {
+            "full.path": "false",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "true",
+            "claim.name": "groups"
+          }
+        }
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "ivanov",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "ivanov@example.com",
+      "firstName": "Иван",
+      "lastName": "Иванов",
+      "credentials": [
+        { "type": "password", "value": "Пароль-Ивана-2026", "temporary": false }
+      ],
+      "groups": ["/helpdesk-agents"]
+    },
+    {
+      "username": "petrov",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "petrov@example.com",
+      "firstName": "Пётр",
+      "lastName": "Петров",
+      "credentials": [
+        { "type": "password", "value": "Пароль-Петра-2026", "temporary": false }
+      ],
+      "groups": ["/marketing"]
+    }
+  ]
+}

@@ -20,14 +20,25 @@ from app.core.security import hash_password
 from app.db.models import (
     Category,
     Comment,
+    IdentityProvider,
+    LdapDirectory,
+    Notification,
     Priority,
     Role,
     SLAPolicy,
+    Team,
+    TeamMember,
     Ticket,
     TicketStatus,
     User,
     UserRole,
+    WebhookEndpoint,
+    WebhookSubscription,
 )
+from app.domain.events import TicketEvent
+from app.domain.identity import ProviderKind
+from app.domain.ldap import TlsMode
+from app.domain.notifications import NotificationChannel
 from app.domain.tickets import TicketStatusCode
 
 if TYPE_CHECKING:
@@ -162,3 +173,123 @@ async def create_comment(
     db.add(comment)
     await db.flush()
     return comment
+
+
+async def create_team(
+    db: AsyncSession,
+    *,
+    code: str | None = None,
+    name: str = "Команда поддержки",
+    members: list[UUID] | None = None,
+    is_active: bool = True,
+) -> Team:
+    """Создать команду и при необходимости наполнить её состав."""
+    team = Team(code=code or unique("team"), name=name, is_active=is_active)
+    db.add(team)
+    await db.flush()
+
+    for user_id in members or []:
+        db.add(TeamMember(team_id=team.id, user_id=user_id))
+    await db.flush()
+    return team
+
+
+def identity_provider(
+    *,
+    code: str | None = None,
+    name: str = "Провайдер",
+    kind: ProviderKind = ProviderKind.OIDC,
+    **extra: Any,
+) -> IdentityProvider:
+    """Собрать источник личности с заполненными обязательными полями.
+
+    Не сохраняет: часть тестов кладёт его в сессию сама, часть — вместе с
+    дочерними настройками каталога.
+    """
+    fields: dict[str, Any] = {
+        "code": code or unique("idp"),
+        "name": name,
+        "kind": kind,
+        "is_active": True,
+        "issuer": "https://id.example.com/application/o/helpdesk/",
+        "client_id": "helpdesk",
+        "client_secret": "секрет-провайдера",
+        "scopes": "openid profile email",
+        "group_claim": "groups",
+        "role_rules": "{}",
+        "default_role": ROLE_USER,
+        "sync_roles": True,
+        "allow_jit": True,
+        "allow_link_by_email": True,
+    }
+    return IdentityProvider(**{**fields, **extra})
+
+
+def ldap_directory(**extra: Any) -> LdapDirectory:
+    """Собрать настройки каталога с рабочими значениями по умолчанию."""
+    fields: dict[str, Any] = {
+        "server_uri": "ldaps://dc.example.com:636",
+        "tls_mode": TlsMode.LDAPS,
+        "verify_certificate": True,
+        "connect_timeout_seconds": 10,
+        "bind_dn": "cn=helpdesk,ou=service,dc=example,dc=com",
+        "bind_password": "пароль-служебной-записи",
+        "user_base_dn": "ou=people,dc=example,dc=com",
+        "user_filter": "(&(objectClass=person)(|(uid={login})(mail={login})))",
+        "uid_attribute": "entryUUID",
+        "email_attribute": "mail",
+        "name_attribute": "cn",
+        "group_attribute": "memberOf",
+        "group_base_dn": "ou=groups,dc=example,dc=com",
+        "group_filter": "(&(objectClass=groupOfNames)(member={dn}))",
+        "sync_enabled": True,
+        "page_size": 500,
+    }
+    return LdapDirectory(**{**fields, **extra})
+
+
+async def create_webhook(
+    db: AsyncSession,
+    *,
+    name: str | None = None,
+    url: str = "https://ops.example.com/hooks/helpdesk",
+    secret: str = "wh_test_secret_value_0123456789abcdef",
+    events: list[TicketEvent] | None = None,
+    is_active: bool = True,
+) -> WebhookEndpoint:
+    """Создать подписку внешней системы на события."""
+    endpoint = WebhookEndpoint(
+        name=name or unique("hook"), url=url, secret=secret, is_active=is_active
+    )
+    db.add(endpoint)
+    await db.flush()
+
+    for event in events or [TicketEvent.CREATED]:
+        db.add(WebhookSubscription(endpoint_id=endpoint.id, event=event))
+    await db.flush()
+    return endpoint
+
+
+async def create_notification(
+    db: AsyncSession,
+    *,
+    ticket_id: int | None = None,
+    channel: NotificationChannel = NotificationChannel.EMAIL,
+    recipient: str = "agent@example.com",
+    payload: str = '{"subject": "Тема", "body": "Текст"}',
+    **extra: Any,
+) -> Notification:
+    """Поставить уведомление в очередь напрямую в базе."""
+    now = utcnow()
+    notification = Notification(
+        ticket_id=ticket_id,
+        channel=channel,
+        recipient=recipient,
+        payload=payload,
+        created_at=now,
+        updated_at=now,
+        **extra,
+    )
+    db.add(notification)
+    await db.flush()
+    return notification

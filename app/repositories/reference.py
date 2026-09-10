@@ -10,6 +10,8 @@ from app.db.models import Category, Notification, Priority, SLAPolicy, TicketSta
 from app.domain.notifications import NotificationStatus
 
 if TYPE_CHECKING:
+    from collections.abc import Collection
+
     from sqlalchemy.ext.asyncio import AsyncSession
 
 
@@ -27,6 +29,17 @@ async def get_status_by_code(db: AsyncSession, code: str) -> TicketStatus | None
 async def list_statuses(db: AsyncSession) -> list[TicketStatus]:
     """Вернуть все статусы. Справочник мал и не требует пагинации."""
     rows = await db.execute(select(TicketStatus).order_by(TicketStatus.id))
+    return list(rows.scalars().all())
+
+
+async def status_ids_for_codes(db: AsyncSession, codes: Collection[str]) -> list[int]:
+    """Перевести коды статусов в идентификаторы.
+
+    Правила предметной области оперируют кодами (``closed``), а колонка заявки
+    хранит идентификатор, и он зависит от порядка строк справочника на
+    конкретном стенде. Перевод выполняется здесь, а не зашивается константой.
+    """
+    rows = await db.execute(select(TicketStatus.id).where(TicketStatus.code.in_(codes)))
     return list(rows.scalars().all())
 
 

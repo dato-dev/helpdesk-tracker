@@ -1,6 +1,64 @@
 {
   "components": {
     "schemas": {
+      "AuditAction": {
+        "description": "Категория записи журнала.\n\nОтвечает на вопрос «что произошло», тогда как ``field`` отвечает «что\nименно изменилось». Без категории смена исполнителя и смена приоритета\nотличались бы только именем поля, и построить ленту событий заявки, не зная\nзаранее всех имён колонок, было бы нельзя.",
+        "enum": [
+          "created",
+          "updated",
+          "status_changed",
+          "assigned",
+          "commented",
+          "routed",
+          "sla_breached"
+        ],
+        "title": "AuditAction",
+        "type": "string"
+      },
+      "AuthorizeOut": {
+        "description": "Куда отправить пользователя, чтобы он представился провайдеру.",
+        "properties": {
+          "authorization_url": {
+            "description": "Полный адрес перехода к провайдеру",
+            "title": "Authorization Url",
+            "type": "string"
+          },
+          "state": {
+            "description": "Значение, связывающее ответ провайдера с этой попыткой входа",
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "authorization_url",
+          "state"
+        ],
+        "title": "AuthorizeOut",
+        "type": "object"
+      },
+      "CallbackIn": {
+        "description": "Код авторизации, полученный от провайдера.\n\nПровайдер возвращается не сюда, а на адрес фронтенда: код в адресной строке\nпопадает в журнал прокси и в историю браузера, поэтому фронтенд немедленно\nпересылает его сюда телом запроса и очищает адрес.",
+        "properties": {
+          "code": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "title": "Code",
+            "type": "string"
+          },
+          "state": {
+            "maxLength": 512,
+            "minLength": 1,
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "state"
+        ],
+        "title": "CallbackIn",
+        "type": "object"
+      },
       "CategoryIn": {
         "description": "Категория заявок.",
         "properties": {
@@ -20,6 +78,18 @@
               }
             ],
             "title": "Parent Id"
+          },
+          "team_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Команда, в очередь которой направляются заявки категории",
+            "title": "Team Id"
           }
         },
         "required": [
@@ -51,6 +121,18 @@
               }
             ],
             "title": "Parent Id"
+          },
+          "team_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Команда, в очередь которой направляются заявки категории",
+            "title": "Team Id"
           }
         },
         "required": [
@@ -121,9 +203,68 @@
         "title": "CommentOut",
         "type": "object"
       },
-      "HistoryOut": {
-        "description": "Запись журнала изменений.",
+      "ExternalIdentityOut": {
+        "description": "Связь учётной записи с личностью во внешнем каталоге.",
         "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "last_login_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Login At"
+          },
+          "provider_code": {
+            "title": "Provider Code",
+            "type": "string"
+          },
+          "provider_name": {
+            "title": "Provider Name",
+            "type": "string"
+          },
+          "subject": {
+            "title": "Subject",
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider_code",
+          "provider_name",
+          "subject",
+          "email",
+          "created_at",
+          "last_login_at"
+        ],
+        "title": "ExternalIdentityOut",
+        "type": "object"
+      },
+      "HistoryOut": {
+        "description": "Запись журнала изменений.\n\nОдна запись — одно изменившееся поле. Правки, внесённые одной операцией,\nнесут общий ``changeset_id`` (DATA-08).",
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/AuditAction",
+            "description": "Что произошло: создание, правка, смена статуса, ..."
+          },
           "actor_id": {
             "anyOf": [
               {
@@ -134,7 +275,21 @@
                 "type": "null"
               }
             ],
+            "description": "Автор изменения; null — изменение внесла система",
             "title": "Actor Id"
+          },
+          "changeset_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Пакет правок, внесённых одной операцией",
+            "title": "Changeset Id"
           },
           "created_at": {
             "format": "date-time",
@@ -180,12 +335,278 @@
           "id",
           "ticket_id",
           "actor_id",
+          "action",
+          "changeset_id",
           "field",
           "old_value",
           "new_value",
           "created_at"
         ],
         "title": "HistoryOut",
+        "type": "object"
+      },
+      "LdapSettingsIn": {
+        "description": "Параметры подключения к каталогу LDAP или Active Directory.",
+        "examples": [
+          {
+            "bind_dn": "cn=helpdesk,ou=service,dc=example,dc=com",
+            "bind_password": "<пароль служебной записи>",
+            "group_base_dn": "ou=groups,dc=example,dc=com",
+            "group_filter": "(&(objectClass=groupOfNames)(member={dn}))",
+            "server_uri": "ldaps://dc.example.com:636",
+            "tls_mode": "ldaps",
+            "uid_attribute": "entryUUID",
+            "user_base_dn": "ou=people,dc=example,dc=com",
+            "user_filter": "(&(objectClass=person)(|(uid={login})(mail={login})))"
+          }
+        ],
+        "properties": {
+          "bind_dn": {
+            "description": "Служебная запись для поиска: анонимный поиск в AD запрещён",
+            "maxLength": 512,
+            "minLength": 1,
+            "title": "Bind Dn",
+            "type": "string"
+          },
+          "bind_password": {
+            "maxLength": 512,
+            "minLength": 1,
+            "title": "Bind Password",
+            "type": "string"
+          },
+          "ca_certificate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Корневой сертификат в PEM для частного удостоверяющего центра",
+            "title": "Ca Certificate"
+          },
+          "connect_timeout_seconds": {
+            "default": 10,
+            "maximum": 120.0,
+            "minimum": 1.0,
+            "title": "Connect Timeout Seconds",
+            "type": "integer"
+          },
+          "email_attribute": {
+            "default": "mail",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Email Attribute",
+            "type": "string"
+          },
+          "group_attribute": {
+            "default": "memberOf",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Group Attribute",
+            "type": "string"
+          },
+          "group_base_dn": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Обратный поиск групп, если memberOf не заполняется",
+            "title": "Group Base Dn"
+          },
+          "group_filter": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Шаблон обратного поиска с подстановкой {dn}",
+            "title": "Group Filter"
+          },
+          "name_attribute": {
+            "default": "cn",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Name Attribute",
+            "type": "string"
+          },
+          "page_size": {
+            "default": 500,
+            "maximum": 5000.0,
+            "minimum": 1.0,
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "server_uri": {
+            "description": "ldaps://узел:636 либо ldap://узел:389 при StartTLS",
+            "maxLength": 512,
+            "minLength": 8,
+            "title": "Server Uri",
+            "type": "string"
+          },
+          "sync_enabled": {
+            "default": true,
+            "title": "Sync Enabled",
+            "type": "boolean"
+          },
+          "tls_mode": {
+            "$ref": "#/components/schemas/TlsMode",
+            "default": "ldaps",
+            "description": "Режима без шифрования нет: простой bind передаёт пароль пользователя открытым текстом"
+          },
+          "uid_attribute": {
+            "default": "entryUUID",
+            "description": "Неизменный идентификатор записи: entryUUID в OpenLDAP, objectGUID в AD",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Uid Attribute",
+            "type": "string"
+          },
+          "user_base_dn": {
+            "maxLength": 512,
+            "minLength": 1,
+            "title": "User Base Dn",
+            "type": "string"
+          },
+          "user_filter": {
+            "default": "(&(objectClass=person)(|(uid={login})(mail={login})))",
+            "description": "Шаблон с подстановкой {login}; значение экранируется по RFC 4515",
+            "maxLength": 1024,
+            "minLength": 5,
+            "title": "User Filter",
+            "type": "string"
+          },
+          "verify_certificate": {
+            "default": true,
+            "title": "Verify Certificate",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "server_uri",
+          "bind_dn",
+          "bind_password",
+          "user_base_dn"
+        ],
+        "title": "LdapSettingsIn",
+        "type": "object"
+      },
+      "LdapSettingsOut": {
+        "description": "Параметры каталога без пароля служебной записи.",
+        "properties": {
+          "bind_dn": {
+            "title": "Bind Dn",
+            "type": "string"
+          },
+          "connect_timeout_seconds": {
+            "title": "Connect Timeout Seconds",
+            "type": "integer"
+          },
+          "email_attribute": {
+            "title": "Email Attribute",
+            "type": "string"
+          },
+          "group_attribute": {
+            "title": "Group Attribute",
+            "type": "string"
+          },
+          "group_base_dn": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Base Dn"
+          },
+          "group_filter": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Filter"
+          },
+          "last_sync_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Sync At"
+          },
+          "name_attribute": {
+            "title": "Name Attribute",
+            "type": "string"
+          },
+          "page_size": {
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "server_uri": {
+            "title": "Server Uri",
+            "type": "string"
+          },
+          "sync_enabled": {
+            "title": "Sync Enabled",
+            "type": "boolean"
+          },
+          "tls_mode": {
+            "$ref": "#/components/schemas/TlsMode"
+          },
+          "uid_attribute": {
+            "title": "Uid Attribute",
+            "type": "string"
+          },
+          "user_base_dn": {
+            "title": "User Base Dn",
+            "type": "string"
+          },
+          "user_filter": {
+            "title": "User Filter",
+            "type": "string"
+          },
+          "verify_certificate": {
+            "title": "Verify Certificate",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "server_uri",
+          "tls_mode",
+          "verify_certificate",
+          "connect_timeout_seconds",
+          "bind_dn",
+          "user_base_dn",
+          "user_filter",
+          "uid_attribute",
+          "email_attribute",
+          "name_attribute",
+          "group_attribute",
+          "group_base_dn",
+          "group_filter",
+          "sync_enabled",
+          "page_size",
+          "last_sync_at"
+        ],
+        "title": "LdapSettingsOut",
         "type": "object"
       },
       "LivenessOut": {
@@ -221,6 +642,24 @@
           "password"
         ],
         "title": "LoginIn",
+        "type": "object"
+      },
+      "LogoutOut": {
+        "description": "Результат выхода.\n\n``end_session_url`` заполняется, если сессия открыта через провайдера: чтобы\nвыход состоялся, у него нужно закрыть сессию тоже. Иначе нажатие «Войти»\nнемедленно вернёт пользователя обратно без единого вопроса.",
+        "properties": {
+          "end_session_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Session Url"
+          }
+        },
+        "title": "LogoutOut",
         "type": "object"
       },
       "MeOut": {
@@ -302,8 +741,12 @@
         "type": "object"
       },
       "NotificationOut": {
-        "description": "Уведомление в очереди.",
+        "description": "Уведомление в очереди.\n\nПоказывает не только текущее состояние, но и историю попыток: без числа\nпопыток и времени следующей разобрать, застряло уведомление или просто ждёт\nочередного повтора, нельзя.",
         "properties": {
+          "attempts": {
+            "title": "Attempts",
+            "type": "integer"
+          },
           "channel": {
             "$ref": "#/components/schemas/NotificationChannel"
           },
@@ -323,13 +766,46 @@
             ],
             "title": "Error"
           },
+          "event_type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TicketEvent"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "id": {
             "title": "Id",
             "type": "integer"
           },
+          "next_attempt_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Attempt At"
+          },
           "payload": {
             "title": "Payload",
             "type": "string"
+          },
+          "recipient": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recipient"
           },
           "status": {
             "$ref": "#/components/schemas/NotificationStatus"
@@ -344,29 +820,137 @@
               }
             ],
             "title": "Ticket Id"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
           }
         },
         "required": [
           "id",
           "ticket_id",
           "channel",
+          "event_type",
+          "recipient",
           "payload",
           "status",
+          "attempts",
+          "next_attempt_at",
           "error",
-          "created_at"
+          "created_at",
+          "updated_at"
         ],
         "title": "NotificationOut",
         "type": "object"
       },
       "NotificationStatus": {
-        "description": "Состояние уведомления в очереди.",
+        "description": "Состояние уведомления в очереди.\n\n``SENDING`` появляется в момент, когда воркер забрал уведомление в работу.\nБез этого состояния два воркера, одновременно вынувшие из очереди один и тот\nже идентификатор, отправили бы письмо дважды: переход\n``queued|error -> sending`` выполняется одним UPDATE с условием на текущий\nстатус, и выигрывает ровно один.\n\n``DEAD`` — исчерпаны попытки. Запись остаётся в базе: уведомление, которое\nне удалось доставить, важнее доставленного, и удалять его нельзя.",
         "enum": [
           "queued",
+          "sending",
           "sent",
-          "error"
+          "error",
+          "dead"
         ],
         "title": "NotificationStatus",
         "type": "string"
+      },
+      "OidcSettingsIn": {
+        "description": "Параметры подключения к OIDC-провайдеру.",
+        "examples": [
+          {
+            "client_id": "helpdesk",
+            "client_secret": "<секрет из настроек провайдера>",
+            "issuer": "https://id.example.com/application/o/helpdesk/",
+            "scopes": "openid profile email"
+          }
+        ],
+        "properties": {
+          "client_id": {
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Client Id",
+            "type": "string"
+          },
+          "client_secret": {
+            "maxLength": 512,
+            "minLength": 1,
+            "title": "Client Secret",
+            "type": "string"
+          },
+          "discovery_url": {
+            "anyOf": [
+              {
+                "format": "uri",
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Документ конфигурации; по умолчанию собирается из issuer",
+            "title": "Discovery Url"
+          },
+          "issuer": {
+            "description": "Ожидаемое значение claim iss",
+            "format": "uri",
+            "minLength": 1,
+            "title": "Issuer",
+            "type": "string"
+          },
+          "scopes": {
+            "default": "openid profile email",
+            "maxLength": 255,
+            "minLength": 5,
+            "title": "Scopes",
+            "type": "string"
+          }
+        },
+        "required": [
+          "issuer",
+          "client_id",
+          "client_secret"
+        ],
+        "title": "OidcSettingsIn",
+        "type": "object"
+      },
+      "OidcSettingsOut": {
+        "description": "Параметры OIDC-провайдера без секрета.",
+        "properties": {
+          "client_id": {
+            "title": "Client Id",
+            "type": "string"
+          },
+          "discovery_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Discovery Url"
+          },
+          "issuer": {
+            "title": "Issuer",
+            "type": "string"
+          },
+          "scopes": {
+            "title": "Scopes",
+            "type": "string"
+          }
+        },
+        "required": [
+          "issuer",
+          "discovery_url",
+          "client_id",
+          "scopes"
+        ],
+        "title": "OidcSettingsOut",
+        "type": "object"
       },
       "Page_NotificationOut_": {
         "properties": {
@@ -398,6 +982,70 @@
           "offset"
         ],
         "title": "Page[NotificationOut]",
+        "type": "object"
+      },
+      "Page_ProviderOut_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ProviderOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "description": "Общее число записей, удовлетворяющих фильтру",
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Page[ProviderOut]",
+        "type": "object"
+      },
+      "Page_TeamOut_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TeamOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "description": "Общее число записей, удовлетворяющих фильтру",
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Page[TeamOut]",
         "type": "object"
       },
       "Page_TicketOut_": {
@@ -464,6 +1112,38 @@
         "title": "Page[UserOut]",
         "type": "object"
       },
+      "Page_WebhookOut_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/WebhookOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "description": "Общее число записей, удовлетворяющих фильтру",
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Page[WebhookOut]",
+        "type": "object"
+      },
       "PriorityOut": {
         "description": "Приоритет из справочника.",
         "properties": {
@@ -520,6 +1200,426 @@
           "instance"
         ],
         "title": "ProblemDetail",
+        "type": "object"
+      },
+      "ProviderIn": {
+        "description": "Настройки внешнего источника личности.\n\nОбщая часть — правила выдачи ролей и заведения записей — одинакова для\nлюбого источника; параметры соединения различаются полностью, поэтому\nвложены отдельными блоками. Плоская схема потребовала бы три десятка\nнеобязательных полей, половина из которых всегда пуста, а какая именно —\nзависит от ``kind``.",
+        "examples": [
+          {
+            "code": "authentik",
+            "default_role": "user",
+            "email_domains": "example.com",
+            "kind": "oidc",
+            "name": "Вход через Authentik",
+            "oidc": {
+              "client_id": "helpdesk",
+              "client_secret": "<секрет>",
+              "issuer": "https://id.example.com/application/o/helpdesk/"
+            },
+            "role_rules": {
+              "helpdesk-admins": "admin",
+              "helpdesk-agents": "agent"
+            }
+          }
+        ],
+        "properties": {
+          "allow_jit": {
+            "default": true,
+            "description": "Заводить запись при первом входе",
+            "title": "Allow Jit",
+            "type": "boolean"
+          },
+          "allow_link_by_email": {
+            "default": true,
+            "description": "Связывать с существующей записью по адресу. Для OIDC выполняется только при email_verified в токене: иначе провайдер без проверки почты позволил бы присвоить чужую учётную запись",
+            "title": "Allow Link By Email",
+            "type": "boolean"
+          },
+          "code": {
+            "description": "Код в адресе входа; латиница",
+            "maxLength": 32,
+            "minLength": 2,
+            "pattern": "^[a-z0-9_-]+$",
+            "title": "Code",
+            "type": "string"
+          },
+          "default_role": {
+            "anyOf": [
+              {
+                "maxLength": 16,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": "user",
+            "title": "Default Role"
+          },
+          "email_domains": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Разрешённые домены адресов через запятую; пусто — все",
+            "title": "Email Domains"
+          },
+          "group_claim": {
+            "default": "groups",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Group Claim",
+            "type": "string"
+          },
+          "is_active": {
+            "default": true,
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ProviderKind",
+            "default": "oidc"
+          },
+          "ldap": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LdapSettingsIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "description": "Подпись на кнопке входа",
+            "maxLength": 100,
+            "minLength": 2,
+            "title": "Name",
+            "type": "string"
+          },
+          "oidc": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OidcSettingsIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "role_rules": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Соответствие «группа каталога → роль системы»",
+            "title": "Role Rules",
+            "type": "object"
+          },
+          "sync_roles": {
+            "default": true,
+            "title": "Sync Roles",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "code",
+          "name"
+        ],
+        "title": "ProviderIn",
+        "type": "object"
+      },
+      "ProviderKind": {
+        "description": "Тип внешнего источника личности.\n\nLDAP и SAML объявлены заранее: они входят в тот же milestone, и заводить\nради них второе перечисление с теми же значениями пришлось бы всё равно.",
+        "enum": [
+          "oidc",
+          "ldap",
+          "saml"
+        ],
+        "title": "ProviderKind",
+        "type": "string"
+      },
+      "ProviderOut": {
+        "description": "Провайдер в админ-панели.\n\nСекретов здесь нет и не появится: обмен кода и привязка к каталогу требуют\nсамих секретов, а не их хэшей, поэтому в базе они лежат открытыми — тем\nважнее, чтобы наружу они не уходили ни разу. Забытый секрет заменяется новым.",
+        "properties": {
+          "allow_jit": {
+            "title": "Allow Jit",
+            "type": "boolean"
+          },
+          "allow_link_by_email": {
+            "title": "Allow Link By Email",
+            "type": "boolean"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "default_role": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Role"
+          },
+          "email_domains": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email Domains"
+          },
+          "group_claim": {
+            "title": "Group Claim",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ProviderKind"
+          },
+          "ldap": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LdapSettingsOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "linked_accounts": {
+            "description": "Сколько учётных записей связано с провайдером",
+            "title": "Linked Accounts",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "oidc": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OidcSettingsOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "role_rules": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Role Rules",
+            "type": "object"
+          },
+          "sync_roles": {
+            "title": "Sync Roles",
+            "type": "boolean"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "kind",
+          "is_active",
+          "group_claim",
+          "role_rules",
+          "default_role",
+          "sync_roles",
+          "allow_jit",
+          "allow_link_by_email",
+          "email_domains",
+          "linked_accounts",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "ProviderOut",
+        "type": "object"
+      },
+      "ProviderPublicOut": {
+        "description": "Провайдер в том виде, в каком его видит экран входа.\n\nРовно то, что нужно для кнопки «войти через ...». Ни издателя, ни\nидентификатора клиента: список отдаётся без аутентификации, и сообщать\nанониму строение внутренней инфраструктуры незачем.",
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ProviderKind"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "kind"
+        ],
+        "title": "ProviderPublicOut",
+        "type": "object"
+      },
+      "ProviderUpdate": {
+        "description": "Изменяемые настройки провайдера.\n\nСекреты здесь тоже принимаются: сменить их нужно уметь, а вот прочитать — нет.",
+        "properties": {
+          "allow_jit": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Allow Jit"
+          },
+          "allow_link_by_email": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Allow Link By Email"
+          },
+          "default_role": {
+            "anyOf": [
+              {
+                "maxLength": 16,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Role"
+          },
+          "email_domains": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email Domains"
+          },
+          "group_claim": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Claim"
+          },
+          "is_active": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Active"
+          },
+          "ldap": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LdapSettingsIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 2,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "oidc": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OidcSettingsIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "role_rules": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role Rules"
+          },
+          "sync_roles": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sync Roles"
+          }
+        },
+        "title": "ProviderUpdate",
         "type": "object"
       },
       "ReadinessOut": {
@@ -722,10 +1822,286 @@
         "title": "StatusOut",
         "type": "object"
       },
+      "SyncReportOut": {
+        "description": "Итог обхода каталога.",
+        "properties": {
+          "deactivated": {
+            "description": "Сколько записей отключено: исчезли из каталога",
+            "title": "Deactivated",
+            "type": "integer"
+          },
+          "failed": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Причина, если обход не выполнен",
+            "title": "Failed"
+          },
+          "linked": {
+            "description": "У скольких связанных записей обновлены роли",
+            "title": "Linked",
+            "type": "integer"
+          },
+          "provider_code": {
+            "title": "Provider Code",
+            "type": "string"
+          },
+          "seen": {
+            "description": "Сколько записей вернул каталог",
+            "title": "Seen",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "provider_code",
+          "seen",
+          "linked",
+          "deactivated"
+        ],
+        "title": "SyncReportOut",
+        "type": "object"
+      },
+      "TeamIn": {
+        "description": "Данные для создания команды.",
+        "examples": [
+          {
+            "code": "infra",
+            "description": "Серверы, сеть, доступы",
+            "is_active": true,
+            "name": "Инфраструктура"
+          }
+        ],
+        "properties": {
+          "code": {
+            "maxLength": 32,
+            "minLength": 2,
+            "pattern": "^[a-z0-9_-]+$",
+            "title": "Code",
+            "type": "string"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "is_active": {
+            "default": true,
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 2,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "name"
+        ],
+        "title": "TeamIn",
+        "type": "object"
+      },
+      "TeamMemberIn": {
+        "description": "Включение сотрудника в команду.",
+        "properties": {
+          "user_id": {
+            "format": "uuid",
+            "title": "User Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_id"
+        ],
+        "title": "TeamMemberIn",
+        "type": "object"
+      },
+      "TeamMemberOut": {
+        "description": "Участник команды.\n\nВозвращает и имя с адресом: без них интерфейс на каждый идентификатор\nзапрашивал бы карточку пользователя отдельно.",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "full_name": {
+            "title": "Full Name",
+            "type": "string"
+          },
+          "user_id": {
+            "format": "uuid",
+            "title": "User Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_id",
+          "full_name",
+          "email",
+          "created_at"
+        ],
+        "title": "TeamMemberOut",
+        "type": "object"
+      },
+      "TeamOut": {
+        "description": "Представление команды.",
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "description",
+          "is_active",
+          "created_at"
+        ],
+        "title": "TeamOut",
+        "type": "object"
+      },
+      "TeamUpdate": {
+        "description": "Изменяемые поля команды.",
+        "properties": {
+          "code": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "minLength": 2,
+                "pattern": "^[a-z0-9_-]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "is_active": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Active"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 2,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "title": "TeamUpdate",
+        "type": "object"
+      },
+      "TicketAssign": {
+        "description": "Назначение исполнителя.\n\n``null`` снимает исполнителя и возвращает заявку в очередь команды.",
+        "examples": [
+          {
+            "assignee_id": "6f1b0d2e-6a4c-4f3f-9c5e-2b0a1d7c8e93"
+          }
+        ],
+        "properties": {
+          "assignee_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Сотрудник поддержки; null — снять исполнителя",
+            "title": "Assignee Id"
+          }
+        },
+        "title": "TicketAssign",
+        "type": "object"
+      },
       "TicketCreate": {
         "description": "Данные для создания заявки.\n\n``requester_id`` отсутствует намеренно: заявитель определяется по токену.\nПока поле принималось из тела, заявку можно было создать от чужого имени\n(SEC-02).",
+        "examples": [
+          {
+            "body": "При входе появляется ошибка 502. Воспроизводится с трёх машин.",
+            "category_id": 1,
+            "priority_id": 2,
+            "sla_policy_id": 1,
+            "subject": "Не открывается корпоративный портал"
+          }
+        ],
         "properties": {
           "body": {
+            "description": "Подробное описание: что сделали и что получили",
             "minLength": 5,
             "title": "Body",
             "type": "string"
@@ -739,9 +2115,11 @@
                 "type": "null"
               }
             ],
+            "description": "Категория. Определяет команду, в очередь которой попадёт заявка",
             "title": "Category Id"
           },
           "priority_id": {
+            "description": "Идентификатор из справочника приоритетов",
             "minimum": 1.0,
             "title": "Priority Id",
             "type": "integer"
@@ -755,9 +2133,11 @@
                 "type": "null"
               }
             ],
+            "description": "Политика SLA. Задаёт сроки первого ответа и решения",
             "title": "Sla Policy Id"
           },
           "subject": {
+            "description": "Краткая формулировка проблемы",
             "maxLength": 200,
             "minLength": 5,
             "title": "Subject",
@@ -771,6 +2151,19 @@
         ],
         "title": "TicketCreate",
         "type": "object"
+      },
+      "TicketEvent": {
+        "description": "Событие жизненного цикла заявки.\n\nЗначения попадают в тело webhook и в поле ``type`` кадра SSE, поэтому\nпереименование члена — несовместимое изменение контракта.",
+        "enum": [
+          "ticket.created",
+          "ticket.updated",
+          "ticket.status_changed",
+          "ticket.assigned",
+          "ticket.comment_added",
+          "ticket.sla_breached"
+        ],
+        "title": "TicketEvent",
+        "type": "string"
       },
       "TicketOut": {
         "description": "Представление заявки.\n\nИдентификаторы сохранены, а связанные объекты добавлены рядом (DATA-06):\nраньше API отдавал только ``status_id``/``priority_id``, и клиент подтягивал\nсправочники отдельными запросами, чтобы показать названия.",
@@ -839,6 +2232,30 @@
             ],
             "title": "Due At"
           },
+          "first_responded_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Responded At"
+          },
+          "first_response_breached_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Response Breached At"
+          },
           "first_response_due_at": {
             "anyOf": [
               {
@@ -884,6 +2301,18 @@
             "title": "Requester Id",
             "type": "string"
           },
+          "resolution_breached_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolution Breached At"
+          },
           "sla_policy": {
             "anyOf": [
               {
@@ -923,6 +2352,27 @@
             "title": "Subject",
             "type": "string"
           },
+          "team": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TeamOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "team_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Team Id"
+          },
           "updated_at": {
             "format": "date-time",
             "title": "Updated At",
@@ -937,10 +2387,14 @@
           "priority_id",
           "category_id",
           "sla_policy_id",
+          "team_id",
           "requester_id",
           "assignee_id",
           "first_response_due_at",
           "due_at",
+          "first_responded_at",
+          "first_response_breached_at",
+          "resolution_breached_at",
           "created_at",
           "updated_at"
         ],
@@ -1026,6 +2480,15 @@
         },
         "title": "TicketUpdate",
         "type": "object"
+      },
+      "TlsMode": {
+        "description": "Способ защиты соединения с каталогом.\n\nНезащищённого варианта здесь нет намеренно: пароль пользователя уходит в\nкаталог в открытом виде при простом bind, и перехват сети даёт его целиком.\nПослабление для локального стенда задаётся отдельной настройкой приложения,\nа не значением этого перечисления.",
+        "enum": [
+          "ldaps",
+          "starttls"
+        ],
+        "title": "TlsMode",
+        "type": "string"
       },
       "TokenOut": {
         "description": "Выданная пара токенов.",
@@ -1121,6 +2584,218 @@
         ],
         "title": "UserRoleOut",
         "type": "object"
+      },
+      "WebhookCreated": {
+        "description": "Созданная подписка вместе с секретом подписи.\n\nЕдинственное место, где секрет уходит наружу. Значение нужно сохранить у\nполучателя сразу: повторно его не покажут, а забытый секрет заменяется\nротацией.",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/TicketEvent"
+            },
+            "title": "Events",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "secret": {
+            "title": "Secret",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "url",
+          "is_active",
+          "created_at",
+          "events",
+          "secret"
+        ],
+        "title": "WebhookCreated",
+        "type": "object"
+      },
+      "WebhookIn": {
+        "description": "Данные для создания подписки.",
+        "examples": [
+          {
+            "events": [
+              "ticket.created",
+              "ticket.sla_breached"
+            ],
+            "is_active": true,
+            "name": "Мониторинг дежурной смены",
+            "url": "https://ops.example.com/hooks/helpdesk"
+          }
+        ],
+        "properties": {
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/TicketEvent"
+            },
+            "minItems": 1,
+            "title": "Events",
+            "type": "array"
+          },
+          "is_active": {
+            "default": true,
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 2,
+            "title": "Name",
+            "type": "string"
+          },
+          "url": {
+            "format": "uri",
+            "minLength": 1,
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "url",
+          "events"
+        ],
+        "title": "WebhookIn",
+        "type": "object"
+      },
+      "WebhookOut": {
+        "description": "Представление подписки.\n\nСекрета здесь нет и быть не должно: он показывается единственный раз, при\nсоздании. Иначе доступ к списку подписок давал бы возможность подписывать\nподдельные уведомления от нашего имени.",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/TicketEvent"
+            },
+            "title": "Events",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "url",
+          "is_active",
+          "created_at",
+          "events"
+        ],
+        "title": "WebhookOut",
+        "type": "object"
+      },
+      "WebhookSecret": {
+        "description": "Новый секрет после ротации.",
+        "properties": {
+          "secret": {
+            "title": "Secret",
+            "type": "string"
+          }
+        },
+        "required": [
+          "secret"
+        ],
+        "title": "WebhookSecret",
+        "type": "object"
+      },
+      "WebhookUpdate": {
+        "description": "Изменяемые поля подписки.",
+        "properties": {
+          "events": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TicketEvent"
+                },
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Events"
+          },
+          "is_active": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Active"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 2,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "format": "uri",
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          }
+        },
+        "title": "WebhookUpdate",
+        "type": "object"
       }
     },
     "securitySchemes": {
@@ -1132,12 +2807,64 @@
     }
   },
   "info": {
+    "description": "\nAPI системы автоматизации службы технической поддержки.\n\n## Аутентификация\n\nДва пути: локальный пароль и вход через внешнего провайдера (OIDC). У учётной\nзаписи, заведённой каталогом при первом входе, локального пароля нет, и вход по\nпаролю для неё невозможен.\n\n`POST /api/v1/auth/login` возвращает access-токен со сроком жизни 15 минут;\nrefresh-токен уходит в httpOnly-cookie и обновляется ротацией — повторное\nиспользование уже потраченного refresh-токена завершает всю сессию. Access-токен\nпредъявляется в заголовке `Authorization: Bearer <token>`.\n\nВход через провайдера: `GET /auth/sso/providers` перечисляет доступные,\n`POST /auth/sso/{code}/authorize` возвращает адрес перехода, а\n`POST /auth/sso/callback` меняет полученный код на сессию системы. Обмен идёт по\nAuthorization Code Flow с PKCE; `state`, `nonce` и `code_verifier` проверяются.\n\nВсе маршруты, кроме `/auth/login`, `/auth/register`, `/auth/refresh`,\n`/auth/sso/*` и служебных проб, требуют токен.\n\n## Права\n\n| Роль | Что доступно |\n|---|---|\n| `user` | только собственные заявки; внутренние заметки не видны |\n| `agent` | все заявки, внутренние заметки, смена статуса и исполнителя |\n| `admin` | дополнительно справочники, команды, подписки webhook, роли |\n\n## Ошибки\n\nЕдиный формат — RFC 9457 (`application/problem+json`). Поле `type` ссылается на\nраздел документации, `detail` содержит текст для человека. Ошибки валидации\nдополнительно несут массив `errors` с указанием полей.\n\n## Постраничная выдача\n\nСписочные методы возвращают `{items, total, limit, offset}` и принимают `limit`\n(1..200) и `offset`. Справочники фиксированного размера отдаются массивом.\n\n## События\n\n`GET /api/v1/events/stream` — поток Server-Sent Events, отфильтрованный по\nправам получателя. Для интеграций предусмотрены исходящие webhook с подписью\nHMAC-SHA256: заголовок `X-Helpdesk-Signature` содержит `sha256=<hex>` от строки\n`<timestamp>.<тело запроса>`, отметка времени — в `X-Helpdesk-Timestamp`.\n",
     "summary": "API системы автоматизации службы технической поддержки",
     "title": "HelpDesk API",
-    "version": "2.0.0"
+    "version": "2.1.0"
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/auth/identities": {
+      "get": {
+        "description": "Показать, с какими внешними каталогами связана учётная запись.\n\nНужно самому пользователю: увидеть, что вход возможен и по паролю, и через\nпровайдера, — и администратору при разборе обращения «не могу войти».",
+        "operationId": "listMyIdentities",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ExternalIdentityOut"
+                  },
+                  "title": "Response Listmyidentities",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Ошибка запроса (RFC 9457)"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Внутренняя ошибка (RFC 9457)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Связи с внешними каталогами",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
     "/api/v1/auth/login": {
       "post": {
         "description": "Проверить учётные данные и выдать пару токенов.",
@@ -1192,10 +2919,17 @@
     },
     "/api/v1/auth/logout": {
       "post": {
-        "description": "Закрыть сессию, отозвать предъявленный access-токен и убрать cookie.",
+        "description": "Закрыть сессию, отозвать предъявленный access-токен и убрать cookie.\n\nЕсли сессия открыта через внешнего провайдера, в ответе приходит адрес\nвыхода на его стороне: без перехода по нему нажатие «Войти» немедленно\nвернёт пользователя обратно — сессия у провайдера осталась открытой.",
         "operationId": "logout",
         "responses": {
-          "204": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogoutOut"
+                }
+              }
+            },
             "description": "Successful Response"
           },
           "4XX": {
@@ -1401,6 +3135,157 @@
           }
         },
         "summary": "Зарегистрировать учётную запись",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/sso/callback": {
+      "post": {
+        "description": "Обменять код авторизации на сессию системы.\n\nПровайдер здесь не указывается: он определяется по ``state``, который был\nвыдан в начале и живёт в Valkey. Принимать его параметром означало бы\nпозволить обменять код одного провайдера настройками другого.\n\nСессия открывается по правилам системы: провайдер отвечает за то, кто вы, а\nне за то, сколько действует ваш доступ.",
+        "operationId": "completeSsoLogin",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CallbackIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Ошибка запроса (RFC 9457)"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Внутренняя ошибка (RFC 9457)"
+          }
+        },
+        "summary": "Завершить вход через провайдера",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/sso/providers": {
+      "get": {
+        "description": "Вернуть включённых провайдеров для кнопок на экране входа.\n\nОтдаётся без токена — иначе экран входа не смог бы его показать. Наружу\nуходят только код и подпись кнопки: ни издателя, ни идентификатора клиента\nанониму знать незачем.",
+        "operationId": "listSsoProviders",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ProviderPublicOut"
+                  },
+                  "title": "Response Listssoproviders",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Ошибка запроса (RFC 9457)"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Внутренняя ошибка (RFC 9457)"
+          }
+        },
+        "summary": "Провайдеры, доступные для входа",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/sso/{code}/authorize": {
+      "post": {
+        "description": "Подготовить переход к провайдеру и вернуть адрес авторизации.\n\nВозвращается адрес, а не перенаправление: переход выполняет фронтенд, и ему\nже принадлежит решение, открывать провайдера в этой вкладке или в новой.",
+        "operationId": "startSsoLogin",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "title": "Code",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Ошибка запроса (RFC 9457)"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Внутренняя ошибка (RFC 9457)"
+          }
+        },
+        "summary": "Начать вход через провайдера",
         "tags": [
           "auth"
         ]
@@ -1720,6 +3605,426 @@
         "summary": "Поток событий заявок",
         "tags": [
           "events"
+        ]
+      }
+    },
+    "/api/v1/identity-providers/": {
+      "get": {
+        "description": "Вернуть страницу настроенных провайдеров. Секреты не возвращаются.",
+        "operationId": "listIdentityProviders",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_ProviderOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Ошибка запроса (RFC 9457)"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Внутренняя ошибка (RFC 9457)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Список провайдеров",
+        "tags": [
+          "identity"
+        ]
+      },
+      "post": {
+        "description": "Завести внешний источник личности.\n\nСекрет клиента принимается, но обратно не отдаётся ни разу: он нужен для\nобмена кода и потому хранится открытым — тем важнее, чтобы наружу он не\nуходил. Забытый секрет заменяется новым здесь же.",
+        "operationId": "createIdentityProvider",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProviderIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Ошибка запроса (RFC 9457)"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Внутренняя ошибка (RFC 9457)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Завести провайдера",
+        "tags": [
+          "identity"
+        ]
+      }
+    },
+    "/api/v1/identity-providers/{provider_id}": {
+      "delete": {
+        "description": "Удалить провайдера и связи с ним. Учётные записи остаются.",
+        "operationId": "deleteIdentityProvider",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider_id",
+            "required": true,
+            "schema": {
+              "title": "Provider Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Ошибка запроса (RFC 9457)"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Внутренняя ошибка (RFC 9457)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Удалить провайдера",
+        "tags": [
+          "identity"
+        ]
+      },
+      "get": {
+        "description": "Вернуть настройки провайдера.",
+        "operationId": "getIdentityProvider",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider_id",
+            "required": true,
+            "schema": {
+              "title": "Provider Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Ошибка запроса (RFC 9457)"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Внутренняя ошибка (RFC 9457)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Провайдер по идентификатору",
+        "tags": [
+          "identity"
+        ]
+      },
+      "patch": {
+        "description": "Изменить настройки. Кэш адресов и ключей сбрасывается сразу.",
+        "operationId": "updateIdentityProvider",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider_id",
+            "required": true,
+            "schema": {
+              "title": "Provider Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProviderUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Ошибка запроса (RFC 9457)"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Внутренняя ошибка (RFC 9457)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Изменить провайдера",
+        "tags": [
+          "identity"
+        ]
+      }
+    },
+    "/api/v1/identity-providers/{provider_id}/check": {
+      "post": {
+        "description": "Обратиться к источнику и вернуть то, что он о себе сообщил.\n\nДля OIDC это адреса из документа конфигурации, для каталога — параметры\nсоединения и число найденных записей. Проверка при настройке: опечатка в\nадресе иначе обнаружится только первым живым пользователем, который не смог\nвойти.",
+        "operationId": "checkIdentityProvider",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider_id",
+            "required": true,
+            "schema": {
+              "title": "Provider Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Checkidentityprovider",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Ошибка запроса (RFC 9457)"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Внутренняя ошибка (RFC 9457)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Проверить связь с источником",
+        "tags": [
+          "identity"
+        ]
+      }
+    },
+    "/api/v1/identity-providers/{provider_id}/sync": {
+      "post": {
+        "description": "Свести состав учётных записей и ролей с содержимым каталога прямо сейчас.\n\nТот же проход, что выполняет воркер по расписанию. Нужен при настройке:\nждать очередного прохода, чтобы проверить фильтр и правила ролей, значит\nнастраивать вслепую.",
+        "operationId": "syncIdentityProvider",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider_id",
+            "required": true,
+            "schema": {
+              "title": "Provider Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncReportOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Ошибка запроса (RFC 9457)"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Внутренняя ошибка (RFC 9457)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Синхронизировать каталог",
+        "tags": [
+          "identity"
         ]
       }
     },
@@ -2365,9 +4670,498 @@
         ]
       }
     },
+    "/api/v1/teams/": {
+      "get": {
+        "description": "Вернуть страницу команд поддержки.",
+        "operationId": "listTeams",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_TeamOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Ошибка запроса (RFC 9457)"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Внутренняя ошибка (RFC 9457)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Список команд",
+        "tags": [
+          "teams"
+        ]
+      },
+      "post": {
+        "description": "Создать команду поддержки.",
+        "operationId": "createTeam",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TeamIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Ошибка запроса (RFC 9457)"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Внутренняя ошибка (RFC 9457)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Создать команду",
+        "tags": [
+          "teams"
+        ]
+      }
+    },
+    "/api/v1/teams/{team_id}": {
+      "delete": {
+        "description": "Удалить команду. Её заявки возвращаются в общую очередь.",
+        "operationId": "deleteTeam",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "team_id",
+            "required": true,
+            "schema": {
+              "title": "Team Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Ошибка запроса (RFC 9457)"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Внутренняя ошибка (RFC 9457)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Удалить команду",
+        "tags": [
+          "teams"
+        ]
+      },
+      "get": {
+        "description": "Вернуть команду.",
+        "operationId": "getTeam",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "team_id",
+            "required": true,
+            "schema": {
+              "title": "Team Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Ошибка запроса (RFC 9457)"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Внутренняя ошибка (RFC 9457)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Команда по идентификатору",
+        "tags": [
+          "teams"
+        ]
+      },
+      "patch": {
+        "description": "Изменить команду.",
+        "operationId": "updateTeam",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "team_id",
+            "required": true,
+            "schema": {
+              "title": "Team Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TeamUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Ошибка запроса (RFC 9457)"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Внутренняя ошибка (RFC 9457)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Изменить команду",
+        "tags": [
+          "teams"
+        ]
+      }
+    },
+    "/api/v1/teams/{team_id}/members": {
+      "get": {
+        "description": "Вернуть участников команды.\n\nСправочник фиксированного размера: команда из сотен человек перестаёт быть\nочередью, поэтому пагинация здесь избыточна.",
+        "operationId": "listTeamMembers",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "team_id",
+            "required": true,
+            "schema": {
+              "title": "Team Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TeamMemberOut"
+                  },
+                  "title": "Response Listteammembers",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Ошибка запроса (RFC 9457)"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Внутренняя ошибка (RFC 9457)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Состав команды",
+        "tags": [
+          "teams"
+        ]
+      },
+      "post": {
+        "description": "Включить сотрудника в команду.",
+        "operationId": "addTeamMember",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "team_id",
+            "required": true,
+            "schema": {
+              "title": "Team Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TeamMemberIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamMemberOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Ошибка запроса (RFC 9457)"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Внутренняя ошибка (RFC 9457)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Включить сотрудника в команду",
+        "tags": [
+          "teams"
+        ]
+      }
+    },
+    "/api/v1/teams/{team_id}/members/{user_id}": {
+      "delete": {
+        "description": "Исключить сотрудника из команды. Его заявки остаются за ним.",
+        "operationId": "removeTeamMember",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "team_id",
+            "required": true,
+            "schema": {
+              "title": "Team Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Ошибка запроса (RFC 9457)"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Внутренняя ошибка (RFC 9457)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Исключить сотрудника из команды",
+        "tags": [
+          "teams"
+        ]
+      }
+    },
     "/api/v1/tickets/": {
       "get": {
-        "description": "Вернуть страницу заявок, доступных текущему пользователю.",
+        "description": "Вернуть страницу заявок, доступных текущему пользователю.\n\nРоль ``user`` видит только свои заявки: фильтры сужают эту выборку, но\nрасширить её не могут.",
         "operationId": "listTickets",
         "parameters": [
           {
@@ -2389,6 +5183,7 @@
             }
           },
           {
+            "description": "Фильтр по приоритету",
             "in": "query",
             "name": "priority_id",
             "required": false,
@@ -2401,10 +5196,12 @@
                   "type": "null"
                 }
               ],
+              "description": "Фильтр по приоритету",
               "title": "Priority Id"
             }
           },
           {
+            "description": "Фильтр по статусу",
             "in": "query",
             "name": "status_id",
             "required": false,
@@ -2417,7 +5214,45 @@
                   "type": "null"
                 }
               ],
+              "description": "Фильтр по статусу",
               "title": "Status Id"
+            }
+          },
+          {
+            "description": "Фильтр по исполнителю",
+            "in": "query",
+            "name": "assignee_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Фильтр по исполнителю",
+              "title": "Assignee Id"
+            }
+          },
+          {
+            "description": "Очередь команды",
+            "in": "query",
+            "name": "team_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Очередь команды",
+              "title": "Team Id"
             }
           },
           {
@@ -2649,7 +5484,7 @@
         ]
       },
       "patch": {
-        "description": "Обновить переданные поля заявки.\n\nPATCH, а не PUT: схема допускает частичное обновление, а PUT по семантике\nзаменяет представление целиком.",
+        "description": "Обновить переданные поля заявки.\n\nPATCH, а не PUT: схема допускает частичное обновление, а PUT по семантике\nзаменяет представление целиком.\n\nКаждое изменённое поле попадает в журнал заявки отдельной записью с общим\nидентификатором пакета правок (DATA-08).",
         "operationId": "updateTicket",
         "parameters": [
           {
@@ -2710,6 +5545,74 @@
           }
         ],
         "summary": "Изменить поля заявки",
+        "tags": [
+          "tickets"
+        ]
+      }
+    },
+    "/api/v1/tickets/{ticket_id}/assign": {
+      "patch": {
+        "description": "Назначить или снять исполнителя заявки.\n\nДоступно только сотрудникам поддержки: заявитель не должен распоряжаться\nочередью. Исполнителем может стать лишь активный сотрудник с ролью ``agent``\nили ``admin``.",
+        "operationId": "assignTicket",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ticket_id",
+            "required": true,
+            "schema": {
+              "title": "Ticket Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TicketAssign"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TicketOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Ошибка запроса (RFC 9457)"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Внутренняя ошибка (RFC 9457)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Назначить исполнителя",
         "tags": [
           "tickets"
         ]
@@ -3345,6 +6248,415 @@
         ]
       }
     },
+    "/api/v1/webhooks/": {
+      "get": {
+        "description": "Вернуть страницу подписок. Секреты не возвращаются.",
+        "operationId": "listWebhooks",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_WebhookOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Ошибка запроса (RFC 9457)"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Внутренняя ошибка (RFC 9457)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Список подписок",
+        "tags": [
+          "webhooks"
+        ]
+      },
+      "post": {
+        "description": "Создать подписку и получить секрет подписи.\n\nСекрет показывается единственный раз — сохраните его на стороне получателя\nсразу. Забытый секрет не восстанавливается, а заменяется ротацией.",
+        "operationId": "createWebhook",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebhookIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookCreated"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Ошибка запроса (RFC 9457)"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Внутренняя ошибка (RFC 9457)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Создать подписку",
+        "tags": [
+          "webhooks"
+        ]
+      }
+    },
+    "/api/v1/webhooks/events": {
+      "get": {
+        "description": "Вернуть перечень событий, на которые можно подписаться.\n\nСправочник отдаётся API, а не зашивается в интерфейс: иначе новое событие\nпоявлялось бы в системе, но не в списке, который видит администратор.",
+        "operationId": "listWebhookEvents",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TicketEvent"
+                  },
+                  "title": "Response Listwebhookevents",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Ошибка запроса (RFC 9457)"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Внутренняя ошибка (RFC 9457)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "События, доступные для подписки",
+        "tags": [
+          "webhooks"
+        ]
+      }
+    },
+    "/api/v1/webhooks/{endpoint_id}": {
+      "delete": {
+        "description": "Удалить подписку вместе со всеми её событиями.",
+        "operationId": "deleteWebhook",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "endpoint_id",
+            "required": true,
+            "schema": {
+              "title": "Endpoint Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Ошибка запроса (RFC 9457)"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Внутренняя ошибка (RFC 9457)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Удалить подписку",
+        "tags": [
+          "webhooks"
+        ]
+      },
+      "get": {
+        "description": "Вернуть подписку.",
+        "operationId": "getWebhook",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "endpoint_id",
+            "required": true,
+            "schema": {
+              "title": "Endpoint Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Ошибка запроса (RFC 9457)"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Внутренняя ошибка (RFC 9457)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Подписка по идентификатору",
+        "tags": [
+          "webhooks"
+        ]
+      },
+      "patch": {
+        "description": "Изменить подписку. Переданный список событий заменяет прежний целиком.",
+        "operationId": "updateWebhook",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "endpoint_id",
+            "required": true,
+            "schema": {
+              "title": "Endpoint Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebhookUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Ошибка запроса (RFC 9457)"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Внутренняя ошибка (RFC 9457)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Изменить подписку",
+        "tags": [
+          "webhooks"
+        ]
+      }
+    },
+    "/api/v1/webhooks/{endpoint_id}/secret": {
+      "post": {
+        "description": "Сгенерировать новый секрет подписи.\n\nСмена мгновенная: следующее же уведомление уйдёт с новой подписью, поэтому\nполучателя нужно предупредить заранее.",
+        "operationId": "rotateWebhookSecret",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "endpoint_id",
+            "required": true,
+            "schema": {
+              "title": "Endpoint Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookSecret"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Ошибка запроса (RFC 9457)"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Внутренняя ошибка (RFC 9457)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Сменить секрет подписи",
+        "tags": [
+          "webhooks"
+        ]
+      }
+    },
     "/health/live": {
       "get": {
         "description": "Проверить, что процесс жив и обслуживает запросы.\n\nЗависимости здесь намеренно не проверяются: перезапуск пода не восстановит\nупавшую базу, а лишь оборвёт обработку текущих запросов.",
@@ -3441,5 +6753,51 @@
         ]
       }
     }
-  }
+  },
+  "tags": [
+    {
+      "description": "Вход, обновление сессии, выход, текущий пользователь.",
+      "name": "auth"
+    },
+    {
+      "description": "Заявки: создание, изменение, переходы статусов, назначение исполнителя, переписка и журнал изменений. Роль `user` работает только со своими заявками.",
+      "name": "tickets"
+    },
+    {
+      "description": "Операции над отдельными комментариями.",
+      "name": "comments"
+    },
+    {
+      "description": "Поток изменений (SSE) для живого обновления интерфейса.",
+      "name": "events"
+    },
+    {
+      "description": "Справочники: статусы, приоритеты, категории, политики SLA. Чтение — любому сотруднику, изменение — администратору.",
+      "name": "reference"
+    },
+    {
+      "description": "Команды поддержки и их состав. Команда категории определяет очередь, в которую автоматически попадает новая заявка.",
+      "name": "teams"
+    },
+    {
+      "description": "Очередь исходящих уведомлений. Отправку выполняет фоновый воркер с повторами по экспоненте и списком недоставленных.",
+      "name": "notifications"
+    },
+    {
+      "description": "Подписки внешних систем на события заявок. Секрет подписи показывается один раз — при создании подписки.",
+      "name": "webhooks"
+    },
+    {
+      "description": "Внешние источники личности: OIDC-провайдеры, сопоставление групп каталога с ролями системы. Только для администратора.",
+      "name": "identity"
+    },
+    {
+      "description": "Учётные записи и роли. Изменение — администратору.",
+      "name": "users"
+    },
+    {
+      "description": "Пробы состояния и метрики. Без аутентификации.",
+      "name": "service"
+    }
+  ]
 }

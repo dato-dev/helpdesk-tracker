@@ -16,6 +16,7 @@ from app.core.errors import AuthenticationError, PermissionDeniedError
 from app.core.security import TokenError, decode_token
 from app.core.valkey import valkey_dependency
 from app.db.session import SessionLocal
+from app.integrations.oidc import OidcClient, get_oidc_client
 from app.repositories import users as users_repo
 from app.schemas.common import DEFAULT_LIMIT, MAX_LIMIT
 from app.services import auth as auth_service
@@ -139,10 +140,20 @@ async def get_current_user_for_stream(
         return await get_current_user(credentials, db, valkey)
 
 
+async def oidc_dependency() -> AsyncIterator[OidcClient]:
+    """Зависимость FastAPI, выдающая клиент внешних провайдеров.
+
+    Существует ради подмены в тестах через ``dependency_overrides``: поднимать
+    настоящего провайдера ради проверки правил доступа незачем.
+    """
+    yield get_oidc_client()
+
+
 CurrentUserDep = Annotated[CurrentUser, Depends(get_current_user)]
 StreamUserDep = Annotated[CurrentUser, Depends(get_current_user_for_stream)]
 DbDep = Annotated[AsyncSession, Depends(get_db)]
 ValkeyDep = Annotated[Valkey, Depends(valkey_dependency)]
+OidcDep = Annotated[OidcClient, Depends(oidc_dependency)]
 
 
 def require_roles(*allowed: str) -> Callable[[CurrentUser], CurrentUser]:

@@ -71,6 +71,13 @@ tickets_created_total = Counter(
     registry=REGISTRY,
 )
 
+tickets_from_channel_total = Counter(
+    "helpdesk_tickets_from_channel_total",
+    "Число заявок, заведённых внешним каналом приёма",
+    labelnames=("source",),
+    registry=REGISTRY,
+)
+
 ticket_status_transitions_total = Counter(
     "helpdesk_ticket_status_transitions_total",
     "Число переходов заявки между статусами",
@@ -88,6 +95,76 @@ sla_breaches_total = Counter(
 notifications_queue_depth = Gauge(
     "helpdesk_notifications_queue_depth",
     "Число уведомлений, ожидающих отправки",
+    registry=REGISTRY,
+)
+
+# --- Доставка уведомлений (M10) ---------------------------------------------- #
+# Канал в метке, а не получатель: получателей столько же, сколько
+# пользователей, и каждый завёл бы отдельный временной ряд.
+
+notifications_sent_total = Counter(
+    "helpdesk_notifications_sent_total",
+    "Число доставленных уведомлений",
+    labelnames=("channel",),
+    registry=REGISTRY,
+)
+
+notifications_failed_total = Counter(
+    "helpdesk_notifications_failed_total",
+    "Число неудачных попыток доставки",
+    labelnames=("channel", "outcome"),
+    registry=REGISTRY,
+)
+
+notification_delivery_seconds = Histogram(
+    "helpdesk_notification_delivery_seconds",
+    "Длительность попытки доставки уведомления",
+    labelnames=("channel",),
+    buckets=_LATENCY_BUCKETS,
+    registry=REGISTRY,
+)
+
+# Очередь недоставленных. Растущее значение означает, что внешняя система
+# недоступна дольше, чем рассчитана политика повторов, и сообщения потеряны для
+# получателя — их придётся разбирать вручную.
+notifications_dead_total = Gauge(
+    "helpdesk_notifications_dead_total",
+    "Число уведомлений, исчерпавших попытки доставки",
+    registry=REGISTRY,
+)
+
+sla_escalations_total = Counter(
+    "helpdesk_sla_escalations_total",
+    "Число эскалаций по нарушенным срокам SLA",
+    labelnames=("kind",),
+    registry=REGISTRY,
+)
+
+# --- Фоновые задачи ---------------------------------------------------------- #
+# Воркер не обслуживает HTTP, поэтому по RED-метрикам его отказ не виден:
+# приём заявок продолжает работать, а письма просто перестают уходить.
+
+worker_iterations_total = Counter(
+    "helpdesk_worker_iterations_total",
+    "Число проходов фонового цикла",
+    labelnames=("loop",),
+    registry=REGISTRY,
+)
+
+worker_errors_total = Counter(
+    "helpdesk_worker_errors_total",
+    "Число проходов фонового цикла, завершившихся ошибкой",
+    labelnames=("loop",),
+    registry=REGISTRY,
+)
+
+# Отметка времени последнего успешного прохода. Именно она отвечает на вопрос
+# «воркер жив?»: счётчик проходов растёт и при цикле, который падает на каждой
+# итерации, а эта метрика в такой ситуации замирает.
+worker_last_success_timestamp = Gauge(
+    "helpdesk_worker_last_success_timestamp",
+    "Время последнего успешного прохода фонового цикла (unix)",
+    labelnames=("loop",),
     registry=REGISTRY,
 )
 

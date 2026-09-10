@@ -85,7 +85,7 @@ p/trailofbits p/command-injection p/sql-injection p/insecure-transport p/fastapi
 # примерах команд в markdown. Это находки про текст, а не про код.
 DD_SEMGREP_EXCLUDE=${DD_SEMGREP_EXCLUDE:-"*.md"}
 # Что скармливать bandit: он умеет только Python.
-DD_BANDIT_PATHS=${DD_BANDIT_PATHS:-"app"}
+DD_BANDIT_PATHS=${DD_BANDIT_PATHS:-"app/"}
 # Python, на котором uvx запускает SAST. Не косметика: под 3.9 в окружение
 # semgrep приезжает старая opentelemetry-instrumentation, которая импортирует
 # pkg_resources, а его в venv от uv нет — semgrep падает на старте. Плюс

@@ -11,6 +11,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Field, fieldAria } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { useSession } from '@/features/auth/session';
+import { SsoButtons } from '@/features/auth/sso-buttons';
 import { formatApiError } from '@/lib/errors';
 
 const schema = z.object({
@@ -101,6 +102,10 @@ export function LoginPage() {
               {t('auth.toRegister')}
             </Link>
           </form>
+
+          <div className="mt-4">
+            <SsoButtons />
+          </div>
         </CardContent>
       </Card>
     </div>

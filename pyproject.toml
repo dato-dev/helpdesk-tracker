@@ -18,15 +18,24 @@ dependencies = [
     "sqlalchemy[asyncio]>=2.0.44,<2.1",
     "psycopg[binary,pool]>=3.2.12,<4",
     "alembic>=1.17,<2",
-    "pyjwt>=2.11,<3",
+    # Расширение crypto тянет cryptography: провайдеры OIDC подписывают id_token
+    # асимметрично (RS256, ES256), и проверить такую подпись без неё нельзя.
+    # Собственные токены системы подписываются HMAC и в ней не нуждаются.
+    "pyjwt[crypto]>=2.11,<3",
     "pwdlib[argon2]>=0.2.1,<0.3",
     "valkey>=6.1,<7",
+    # Исходящие webhook: строгие таймауты на подключение и чтение по
+    # отдельности и переиспользование соединений. urllib из стандартной
+    # библиотеки даёт один общий таймаут и новое TCP-соединение на каждый
+    # запрос — для получателя, которому уходит поток событий, это заметно.
+    "httpx[socks]>=0.28,<0.29",
     "loguru>=0.7,<0.8",
     "prometheus-client>=0.23,<0.24",
     "opentelemetry-sdk>=1.38,<2",
     "opentelemetry-exporter-otlp-proto-grpc>=1.38,<2",
     "opentelemetry-instrumentation-fastapi>=0.59b0",
     "opentelemetry-instrumentation-sqlalchemy>=0.59b0",
+    "ldap3>=2.9.1",
 ]
 
 [project.scripts]
@@ -44,13 +53,13 @@ test = [
     "pytest>=8.4,<9",
     "pytest-asyncio>=1.3,<2",
     "pytest-cov>=7.0,<8",
-    "httpx>=0.28,<0.29",
     "testcontainers[postgres]>=4.14,<5",
     "fakeredis>=2.38,<3",
     "aiosqlite>=0.21,<0.22",
     "jsonschema>=4.25,<5",
     "types-jsonschema>=4.25,<5",
     "types-pyyaml>=6.0,<7",
+    "types-ldap3>=2.9.13.20260827",
 ]
 
 [build-system]
@@ -108,9 +117,10 @@ ignore = [
 # Шаблон Alembic держит Sequence в рантайм-импорте, а строки миграций
 # читаются как SQL и не подчиняются лимиту длины.
 "app/migrations/*" = ["ANN", "E501", "I001", "TC003"]
-# S101 — assert это и есть язык тестов; S105/S106 — тестовые пароли
-# не являются секретами; PLR2004 — литералы в проверках нагляднее констант.
-"tests/*" = ["S101", "S105", "S106", "PLR2004"]
+# S101 — assert это и есть язык тестов; S105/S106/S107 — тестовые пароли и
+# секреты подписи секретами не являются; PLR2004 — литералы в проверках
+# нагляднее констант.
+"tests/*" = ["S101", "S105", "S106", "S107", "PLR2004"]
 
 [tool.ruff.lint.flake8-type-checking]
 # FastAPI и pydantic разрешают аннотации в рантайме: чтобы построить

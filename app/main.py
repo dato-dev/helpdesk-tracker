@@ -9,10 +9,14 @@ from app.api.v1 import (
     comments,
     events,
     notifications,
+    providers,
     reference,
     service,
+    sso,
+    teams,
     tickets,
     users,
+    webhooks,
 )
 from app.core.config import settings
 from app.core.deps import get_current_user, get_current_user_for_stream
@@ -30,14 +34,123 @@ _ERROR_RESPONSES: dict[int | str, dict[str, object]] = {
     "5XX": {"model": ProblemDetail, "description": "Внутренняя ошибка (RFC 9457)"},
 }
 
+# Описание API. Из этой же схемы генерируется клиент фронтенда, поэтому текст
+# здесь — не украшение: он единственный источник, из которого интегратор узнаёт
+# правила, не выводимые из сигнатур (QA-06).
+_DESCRIPTION = """
+API системы автоматизации службы технической поддержки.
+
+## Аутентификация
+
+Два пути: локальный пароль и вход через внешнего провайдера (OIDC). У учётной
+записи, заведённой каталогом при первом входе, локального пароля нет, и вход по
+паролю для неё невозможен.
+
+`POST /api/v1/auth/login` возвращает access-токен со сроком жизни 15 минут;
+refresh-токен уходит в httpOnly-cookie и обновляется ротацией — повторное
+использование уже потраченного refresh-токена завершает всю сессию. Access-токен
+предъявляется в заголовке `Authorization: Bearer <token>`.
+
+Вход через провайдера: `GET /auth/sso/providers` перечисляет доступные,
+`POST /auth/sso/{code}/authorize` возвращает адрес перехода, а
+`POST /auth/sso/callback` меняет полученный код на сессию системы. Обмен идёт по
+Authorization Code Flow с PKCE; `state`, `nonce` и `code_verifier` проверяются.
+
+Все маршруты, кроме `/auth/login`, `/auth/register`, `/auth/refresh`,
+`/auth/sso/*` и служебных проб, требуют токен.
+
+## Права
+
+| Роль | Что доступно |
+|---|---|
+| `user` | только собственные заявки; внутренние заметки не видны |
+| `agent` | все заявки, внутренние заметки, смена статуса и исполнителя |
+| `admin` | дополнительно справочники, команды, подписки webhook, роли |
+
+## Ошибки
+
+Единый формат — RFC 9457 (`application/problem+json`). Поле `type` ссылается на
+раздел документации, `detail` содержит текст для человека. Ошибки валидации
+дополнительно несут массив `errors` с указанием полей.
+
+## Постраничная выдача
+
+Списочные методы возвращают `{items, total, limit, offset}` и принимают `limit`
+(1..200) и `offset`. Справочники фиксированного размера отдаются массивом.
+
+## События
+
+`GET /api/v1/events/stream` — поток Server-Sent Events, отфильтрованный по
+правам получателя. Для интеграций предусмотрены исходящие webhook с подписью
+HMAC-SHA256: заголовок `X-Helpdesk-Signature` содержит `sha256=<hex>` от строки
+`<timestamp>.<тело запроса>`, отметка времени — в `X-Helpdesk-Timestamp`.
+"""
+
+# Разделы схемы. Без описаний теги в Swagger остаются набором слов, по которому
+# нельзя понять ни границы раздела, ни требуемые права (QA-06).
+_TAGS: list[dict[str, object]] = [
+    {"name": "auth", "description": "Вход, обновление сессии, выход, текущий пользователь."},
+    {
+        "name": "tickets",
+        "description": (
+            "Заявки: создание, изменение, переходы статусов, назначение исполнителя, "
+            "переписка и журнал изменений. Роль `user` работает только со своими заявками."
+        ),
+    },
+    {"name": "comments", "description": "Операции над отдельными комментариями."},
+    {
+        "name": "events",
+        "description": "Поток изменений (SSE) для живого обновления интерфейса.",
+    },
+    {
+        "name": "reference",
+        "description": (
+            "Справочники: статусы, приоритеты, категории, политики SLA. "
+            "Чтение — любому сотруднику, изменение — администратору."
+        ),
+    },
+    {
+        "name": "teams",
+        "description": (
+            "Команды поддержки и их состав. Команда категории определяет очередь, "
+            "в которую автоматически попадает новая заявка."
+        ),
+    },
+    {
+        "name": "notifications",
+        "description": (
+            "Очередь исходящих уведомлений. Отправку выполняет фоновый воркер "
+            "с повторами по экспоненте и списком недоставленных."
+        ),
+    },
+    {
+        "name": "webhooks",
+        "description": (
+            "Подписки внешних систем на события заявок. Секрет подписи "
+            "показывается один раз — при создании подписки."
+        ),
+    },
+    {
+        "name": "identity",
+        "description": (
+            "Внешние источники личности: OIDC-провайдеры, сопоставление групп "
+            "каталога с ролями системы. Только для администратора."
+        ),
+    },
+    {"name": "users", "description": "Учётные записи и роли. Изменение — администратору."},
+    {"name": "service", "description": "Пробы состояния и метрики. Без аутентификации."},
+]
+
 # Логирование настраивается до создания приложения: сообщения самого старта
 # должны попасть в тот же формат, что и остальные.
 configure_logging()
 
 app = FastAPI(
     title="HelpDesk API",
-    version="2.0.0",
+    version="2.1.0",
     summary="API системы автоматизации службы технической поддержки",
+    description=_DESCRIPTION,
+    openapi_tags=_TAGS,
     responses=_ERROR_RESPONSES,
 )
 
@@ -53,6 +166,11 @@ _authenticated = [Depends(get_current_user)]
 # Единственный роутер без обязательной аутентификации. Внутри него открыты
 # только /register, /login и /refresh; /me и /logout требуют токен сами.
 app.include_router(auth.router, prefix="/api/v1/auth", tags=["auth"])
+
+# Вход через внешнего провайдера тоже открыт: это и есть вход. Публичность
+# подтверждается явным списком в tests/api/test_authentication_required.py —
+# незаметно добавить сюда новый открытый маршрут нельзя.
+app.include_router(sso.router, prefix="/api/v1/auth/sso", tags=["auth"])
 
 # Каждый роутер монтируется с полным префиксом; путей вида "/tickets/..." внутри
 # роутера, подключённого к "/api/v1", больше нет (ARCH-09).
@@ -101,9 +219,21 @@ app.include_router(
     dependencies=_authenticated,
 )
 app.include_router(
+    teams.router, prefix="/api/v1/teams", tags=["teams"], dependencies=_authenticated
+)
+app.include_router(
     notifications.router,
     prefix="/api/v1/notifications",
     tags=["notifications"],
+    dependencies=_authenticated,
+)
+app.include_router(
+    webhooks.router, prefix="/api/v1/webhooks", tags=["webhooks"], dependencies=_authenticated
+)
+app.include_router(
+    providers.router,
+    prefix="/api/v1/identity-providers",
+    tags=["identity"],
     dependencies=_authenticated,
 )
 

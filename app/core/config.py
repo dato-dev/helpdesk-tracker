@@ -23,6 +23,8 @@ from pydantic import (
 )
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
+from app.domain.notifications import RetryPolicy
+
 Environment = Literal["local", "ci", "staging", "production"]
 
 # RFC 7518 §3.2: ключ HMAC не должен быть короче длины хэша.
@@ -143,6 +145,143 @@ class Settings(BaseSettings):
     # объём, который некуда девать; 1.0 оправдана только в разработке.
     OTEL_TRACES_SAMPLER_RATIO: float = Field(default=1.0, ge=0.0, le=1.0)
 
+    # --- Внешний адрес системы ---------------------------------------------- #
+    # Ссылка на заявку в письме и в теле webhook. Собирать её из заголовка Host
+    # нельзя: письмо отправляет воркер, у которого никакого запроса нет.
+    PUBLIC_BASE_URL: AnyHttpUrl = Field(default=AnyHttpUrl("http://localhost:8001"))
+
+    # --- Воркеры (M10) ------------------------------------------------------ #
+    # Как часто воркер заглядывает в пустую очередь. Очередь опрашивается, а не
+    # блокирует чтение: блокирующее ожидание занимает соединение Valkey на всё
+    # время простоя, а выигрыш — доли секунды на уведомлении, которое всё равно
+    # идёт по сети к SMTP-серверу.
+    WORKER_POLL_INTERVAL_SECONDS: float = Field(default=1.0, ge=0.05, le=60.0)
+    # Проход по просроченным срокам. Минута — компромисс: нормативы SLA
+    # измеряются десятками минут, и более частая проверка ничего не уточняет.
+    WORKER_SLA_INTERVAL_SECONDS: float = Field(default=60.0, ge=5.0, le=3600.0)
+    # Обслуживание очереди: перенос отложенных в готовые и возврат зависших.
+    WORKER_MAINTENANCE_INTERVAL_SECONDS: float = Field(default=15.0, ge=1.0, le=600.0)
+    # Порт, на котором воркер отдаёт свои метрики. У него нет HTTP-API, но без
+    # /metrics он остаётся слепым пятном: очередь растёт, и никто не знает.
+    WORKER_METRICS_PORT: int = Field(default=9100, ge=1024, le=65535)
+
+    # --- Повторные попытки доставки ----------------------------------------- #
+    NOTIFY_MAX_ATTEMPTS: int = Field(default=6, ge=1, le=50)
+    NOTIFY_RETRY_BASE_SECONDS: float = Field(default=10.0, ge=1.0, le=3600.0)
+    NOTIFY_RETRY_FACTOR: float = Field(default=3.0, ge=1.0, le=10.0)
+    NOTIFY_RETRY_MAX_SECONDS: float = Field(default=3600.0, ge=1.0, le=86400.0)
+    NOTIFY_RETRY_JITTER: float = Field(default=0.2, ge=0.0, le=1.0)
+    # Сколько уведомление вправе находиться в состоянии «отправляется». По
+    # истечении оно считается брошенным: процесс, взявший его, умер. Должно
+    # заметно превышать таймауты SMTP и HTTP, иначе живая отправка будет
+    # продублирована.
+    NOTIFY_CLAIM_TIMEOUT_SECONDS: int = Field(default=300, ge=30, le=3600)
+    NOTIFY_BATCH_SIZE: int = Field(default=20, ge=1, le=500)
+
+    # --- Почта -------------------------------------------------------------- #
+    # Пустой хост выключает канал: уведомление помечается недоставляемым сразу,
+    # а не копит шесть попыток к несуществующему серверу.
+    SMTP_HOST: str = ""
+    SMTP_PORT: int = Field(default=587, ge=1, le=65535)
+    SMTP_USERNAME: str = ""
+    SMTP_PASSWORD: SecretStr | None = None
+    SMTP_STARTTLS: bool = True
+    SMTP_TIMEOUT_SECONDS: float = Field(default=10.0, ge=1.0, le=120.0)
+    SMTP_FROM: str = "helpdesk@example.com"
+    SMTP_FROM_NAME: str = "Служба поддержки"
+
+    # --- Внешняя аутентификация (M11) --------------------------------------- #
+    # Сколько живёт незавершённая попытка входа: от перехода к провайдеру до
+    # возврата с кодом. Десять минут — рекомендация OAuth 2.1 для `state`.
+    # Больше означало бы более широкое окно для подстановки чужого кода.
+    OIDC_STATE_TTL_SECONDS: int = Field(default=600, ge=60, le=3600)
+    # Кэш ключей подписи и документа конфигурации провайдера. Ключи ротируются
+    # редко; при неизвестном `kid` они перечитываются, не дожидаясь истечения.
+    OIDC_JWKS_CACHE_SECONDS: int = Field(default=3600, ge=60, le=86400)
+    OIDC_DISCOVERY_CACHE_SECONDS: int = Field(default=3600, ge=60, le=86400)
+    OIDC_HTTP_TIMEOUT_SECONDS: float = Field(default=10.0, ge=1.0, le=60.0)
+    # Допустимое расхождение часов с провайдером при проверке exp/iat.
+    OIDC_CLOCK_SKEW_SECONDS: int = Field(default=60, ge=0, le=600)
+    # Путь на фронтенде, куда провайдер возвращает пользователя с кодом. Полный
+    # `redirect_uri` собирается с PUBLIC_BASE_URL и регистрируется у провайдера.
+    OIDC_REDIRECT_PATH: str = "/auth/callback"
+    # Разрешение на http:// в адресах провайдера. Нужно только для локального
+    # стенда: по незащищённому каналу уходит код авторизации, обмен которого
+    # даёт полный доступ к учётной записи.
+    OIDC_ALLOW_INSECURE: bool = False
+
+    # --- Приём заявок почтой (M13) ------------------------------------------ #
+    # Пустой хост выключает канал целиком: воркер не станет опрашивать ящик,
+    # которого нет.
+    IMAP_HOST: str = ""
+    IMAP_PORT: int = Field(default=993, ge=1, le=65535)
+    IMAP_USERNAME: str = ""
+    IMAP_PASSWORD: SecretStr | None = None
+    IMAP_USE_SSL: bool = True
+    IMAP_FOLDER: str = "INBOX"
+    IMAP_TIMEOUT_SECONDS: float = Field(default=30.0, ge=1.0, le=300.0)
+    # Опрос, а не IMAP IDLE: письмо в поддержку не требует секундной реакции, а
+    # IDLE держит соединение открытым и требует отдельной обработки обрывов.
+    INBOX_POLL_INTERVAL_SECONDS: float = Field(default=60.0, ge=5.0, le=3600.0)
+    INBOX_BATCH_SIZE: int = Field(default=20, ge=1, le=200)
+    # Заводить учётную запись отправителю, которого мы не знаем. В этом и смысл
+    # приёма почты: заявитель пишет с корпоративного адреса, ничего не
+    # регистрируя. Отключается там, где обращения принимают только от своих.
+    INBOX_CREATE_UNKNOWN_SENDERS: bool = True
+    # Принимать письма только с подтверждённым отправителем. Требует MTA перед
+    # ящиком, который проставляет Authentication-Results: SPF и DKIM проверяет
+    # он. Без такого MTA включать бессмысленно — заголовка просто не будет.
+    INBOX_REQUIRE_AUTHENTICATED_SENDER: bool = False
+    INBOX_DEFAULT_PRIORITY: str = "low"
+
+    # --- Инциденты из Alertmanager (M13) ------------------------------------ #
+    # Пустой токен выключает приёмник: открытый эндпоинт, заводящий заявки,
+    # превратился бы в способ засорить очередь поддержки.
+    ALERTMANAGER_TOKEN: SecretStr | None = None
+    # Соответствие уровня алерта коду приоритета: «critical=high,warning=low».
+    ALERT_SEVERITY_PRIORITIES: str = "critical=high,warning=high,info=low"
+    ALERT_DEFAULT_PRIORITY: str = "low"
+    # Учётная запись, от имени которой заводятся инциденты. Создаётся при первом
+    # алерте и не имеет пароля: входить ею нельзя.
+    ALERT_REQUESTER_EMAIL: str = "alertmanager@helpdesk.local"
+
+    # --- Telegram (M13) ------------------------------------------------------ #
+    TELEGRAM_BOT_TOKEN: SecretStr | None = None
+    # Прокси для обращений к Bot API. В России домен api.telegram.org
+    # недоступен, и без прокси бот не запустится. Поддерживаются http://,
+    # https:// и socks5:// (в том числе с учётными данными в адресе).
+    TELEGRAM_PROXY_URL: str = ""
+    # Адрес Bot API. Меняется, когда организация поднимает собственный сервер
+    # telegram-bot-api вместо обращения к облаку.
+    TELEGRAM_API_URL: str = "https://api.telegram.org"
+    # Длительность долгого опроса. Telegram держит запрос открытым, пока не появится
+    # обновление; значение должно быть меньше таймаута прокси.
+    TELEGRAM_POLL_TIMEOUT_SECONDS: int = Field(default=25, ge=1, le=60)
+
+    # --- Mattermost (M13) ---------------------------------------------------- #
+    # Токен slash-команды, который выдаёт Mattermost при её создании. Пустой
+    # выключает приёмник.
+    MATTERMOST_COMMAND_TOKEN: SecretStr | None = None
+
+    # Срок жизни кода привязки чата к учётной записи. Код одноразовый; минуты
+    # достаточно, чтобы перейти в мессенджер и отправить его боту.
+    CHANNEL_LINK_CODE_TTL_SECONDS: int = Field(default=600, ge=60, le=3600)
+
+    # --- Каталоги LDAP (M11) ------------------------------------------------ #
+    # Разрешение подключаться к каталогу без проверки сертификата. Шифрование
+    # при этом остаётся, но защищает только от пассивного перехвата: подменить
+    # сервер, которому мы отдаём пароль пользователя, оно не мешает.
+    LDAP_ALLOW_INSECURE: bool = False
+    # Как часто фоновая синхронизация обходит каталоги. Состав групп меняется
+    # редко, а полный обход тысячи записей — заметная нагрузка на контроллер.
+    LDAP_SYNC_INTERVAL_SECONDS: float = Field(default=900.0, ge=60.0, le=86400.0)
+
+    # --- Исходящие webhook -------------------------------------------------- #
+    WEBHOOK_TIMEOUT_SECONDS: float = Field(default=10.0, ge=1.0, le=120.0)
+    # Разрешение на http:// для получателей. Тело webhook содержит данные
+    # заявки, а подпись HMAC защищает от подделки, но не от чтения.
+    WEBHOOK_ALLOW_INSECURE: bool = False
+
     @field_validator("JWT_SECRET")
     @classmethod
     def _check_secret_strength(cls, value: SecretStr) -> SecretStr:
@@ -172,7 +311,72 @@ class Settings(BaseSettings):
                 raise ValueError("CORS_ALLOW_ORIGINS обязателен при ENVIRONMENT=production")
             if not self.REFRESH_COOKIE_SECURE:
                 raise ValueError("REFRESH_COOKIE_SECURE обязателен при ENVIRONMENT=production")
+            if self.WEBHOOK_ALLOW_INSECURE:
+                raise ValueError(
+                    "WEBHOOK_ALLOW_INSECURE недопустим при ENVIRONMENT=production: "
+                    "данные заявки уходили бы получателю открытым текстом"
+                )
+            if self.OIDC_ALLOW_INSECURE:
+                raise ValueError(
+                    "OIDC_ALLOW_INSECURE недопустим при ENVIRONMENT=production: "
+                    "по незащищённому каналу уходит код авторизации"
+                )
+            if self.LDAP_ALLOW_INSECURE:
+                raise ValueError(
+                    "LDAP_ALLOW_INSECURE недопустим при ENVIRONMENT=production: "
+                    "пароль пользователя уходит серверу, подлинность которого не проверена"
+                )
         return self
+
+    @property
+    def retry_policy(self) -> RetryPolicy:
+        """Собрать политику повторов для воркера уведомлений."""
+        return RetryPolicy(
+            max_attempts=self.NOTIFY_MAX_ATTEMPTS,
+            base_seconds=self.NOTIFY_RETRY_BASE_SECONDS,
+            factor=self.NOTIFY_RETRY_FACTOR,
+            max_seconds=self.NOTIFY_RETRY_MAX_SECONDS,
+            jitter_ratio=self.NOTIFY_RETRY_JITTER,
+        )
+
+    @property
+    def oidc_redirect_uri(self) -> str:
+        """Адрес возврата, который регистрируется у провайдера.
+
+        Собирается из настроек, а не берётся из запроса: `redirect_uri`,
+        принятый от клиента, — это открытое перенаправление, по которому код
+        авторизации уезжает на чужой адрес.
+        """
+        return f"{self.public_base_url}{self.OIDC_REDIRECT_PATH}"
+
+    @property
+    def email_enabled(self) -> bool:
+        """Настроен ли канал электронной почты."""
+        return bool(self.SMTP_HOST)
+
+    @property
+    def inbox_enabled(self) -> bool:
+        """Настроен ли приём заявок по почте."""
+        return bool(self.IMAP_HOST and self.IMAP_USERNAME)
+
+    @property
+    def telegram_enabled(self) -> bool:
+        """Настроен ли бот Telegram."""
+        return self.TELEGRAM_BOT_TOKEN is not None
+
+    @property
+    def mail_domain(self) -> str:
+        """Домен для идентификаторов исходящих писем.
+
+        Берётся из адреса отправителя: он же стоит в ``From``, и получатель
+        видит согласованные значения.
+        """
+        return self.SMTP_FROM.partition("@")[2] or "helpdesk.local"
+
+    @property
+    def public_base_url(self) -> str:
+        """Внешний адрес системы без завершающего слэша."""
+        return str(self.PUBLIC_BASE_URL).rstrip("/")
 
     @property
     def is_production(self) -> bool:

@@ -7,8 +7,12 @@
 Доставка гарантий не даёт: подписчик, отключённый в момент публикации, событие
 не получит. Это осознанно — событие не является источником истины, а лишь
 поводом перечитать данные, поэтому его потеря приводит к устаревшему экрану до
-следующего обновления, а не к расхождению состояния. Гарантированная очередь —
-задача воркеров (M10).
+следующего обновления, а не к расхождению состояния.
+
+Там, где потеря недопустима — письмо о нарушенном сроке, webhook во внешнюю
+систему, — работает очередь с подтверждением и повторами
+(``app.services.queue``). Это разные механизмы с разными гарантиями, и одно
+событие штатно уходит в оба.
 """
 
 from __future__ import annotations
@@ -20,6 +24,7 @@ from typing import TYPE_CHECKING, Any
 from valkey.exceptions import ValkeyError
 
 from app.core.clock import utcnow
+from app.domain.events import TicketEvent
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
@@ -33,9 +38,14 @@ if TYPE_CHECKING:
 # нужна поимённо для каждого подписчика — по ролям и владению заявкой.
 CHANNEL = "events:tickets"
 
-TICKET_CREATED = "ticket.created"
-TICKET_STATUS_CHANGED = "ticket.status_changed"
-TICKET_COMMENT_ADDED = "ticket.comment_added"
+# Имена событий живут в доменном слое: на них подписываются и поток SSE, и
+# внешние системы через webhook, поэтому набор обязан быть один.
+TICKET_CREATED = TicketEvent.CREATED
+TICKET_UPDATED = TicketEvent.UPDATED
+TICKET_STATUS_CHANGED = TicketEvent.STATUS_CHANGED
+TICKET_ASSIGNED = TicketEvent.ASSIGNED
+TICKET_COMMENT_ADDED = TicketEvent.COMMENT_ADDED
+TICKET_SLA_BREACHED = TicketEvent.SLA_BREACHED
 
 # Недоступность Valkey не должна ронять операцию, ради которой событие
 # публикуется: комментарий уже сохранён, а живое обновление — удобство.
@@ -43,11 +53,11 @@ _TRANSPORT_ERRORS = (ValkeyError, OSError)
 
 
 def build(
-    event_type: str,
+    event_type: TicketEvent,
     *,
     ticket_id: int,
     requester_id: UUID,
-    actor_id: UUID,
+    actor_id: UUID | None,
     is_internal: bool = False,
     **extra: Any,
 ) -> dict[str, Any]:
@@ -56,12 +66,15 @@ def build(
     ``requester_id`` и ``is_internal`` попадают в событие не для отображения, а
     для фильтрации на стороне подписчика: без них нельзя решить, кому событие
     показывать.
+
+    ``actor_id`` допускает ``None``: у эскалации по нарушенному сроку автора нет,
+    её выполняет система.
     """
     return {
-        "type": event_type,
+        "type": str(event_type),
         "ticket_id": ticket_id,
         "requester_id": str(requester_id),
-        "actor_id": str(actor_id),
+        "actor_id": str(actor_id) if actor_id is not None else None,
         "is_internal": is_internal,
         "at": utcnow().isoformat(),
         **extra,

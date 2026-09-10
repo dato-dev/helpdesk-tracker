@@ -99,3 +99,39 @@ def is_overdue(now: datetime, due_at: datetime | None) -> bool:
     Незаданный срок нарушить нельзя: политика SLA к заявке не применялась.
     """
     return due_at is not None and now > due_at
+
+
+class SlaBreachKind(StrEnum):
+    """Какой из сроков SLA нарушен."""
+
+    FIRST_RESPONSE = "first_response"
+    RESOLUTION = "resolution"
+
+
+def needs_escalation(
+    *,
+    now: datetime,
+    status: TicketStatusCode,
+    due_at: datetime | None,
+    breached_at: datetime | None,
+    satisfied_at: datetime | None = None,
+) -> bool:
+    """Проверить, пора ли эскалировать нарушение срока.
+
+    Четыре условия, и каждое отсекает свой ложный случай:
+
+    * ``breached_at`` уже проставлен — нарушение зафиксировано, повторная
+      эскалация превратила бы почту дежурного в поток одинаковых писем на
+      каждом проходе воркера;
+    * заявка в терминальном статусе — просроченный срок решения у закрытой
+      заявки уже ничего не меняет;
+    * заявка в приостановленном статусе — ждём ответа заявителя, и время идёт
+      не против поддержки;
+    * ``satisfied_at`` — срок закрыт по существу: для первого ответа это момент,
+      когда сотрудник ответил. Наступление срока после этого — не нарушение.
+    """
+    if breached_at is not None or satisfied_at is not None:
+        return False
+    if status in TERMINAL_STATUSES or status in SLA_PAUSED_STATUSES:
+        return False
+    return is_overdue(now, due_at)

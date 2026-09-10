@@ -4,6 +4,29 @@
  */
 
 export interface paths {
+    "/api/v1/auth/identities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Связи с внешними каталогами
+         * @description Показать, с какими внешними каталогами связана учётная запись.
+         *
+         *     Нужно самому пользователю: увидеть, что вход возможен и по паролю, и через
+         *     провайдера, — и администратору при разборе обращения «не могу войти».
+         */
+        get: operations["listMyIdentities"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/login": {
         parameters: {
             query?: never;
@@ -36,6 +59,10 @@ export interface paths {
         /**
          * Завершить сессию
          * @description Закрыть сессию, отозвать предъявленный access-токен и убрать cookie.
+         *
+         *     Если сессия открыта через внешнего провайдера, в ответе приходит адрес
+         *     выхода на его стороне: без перехода по нему нажатие «Войти» немедленно
+         *     вернёт пользователя обратно — сессия у провайдера осталась открытой.
          */
         post: operations["logout"];
         delete?: never;
@@ -110,6 +137,80 @@ export interface paths {
          *     обход парольной политики (SEC-08).
          */
         post: operations["registerUser"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/sso/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Завершить вход через провайдера
+         * @description Обменять код авторизации на сессию системы.
+         *
+         *     Провайдер здесь не указывается: он определяется по ``state``, который был
+         *     выдан в начале и живёт в Valkey. Принимать его параметром означало бы
+         *     позволить обменять код одного провайдера настройками другого.
+         *
+         *     Сессия открывается по правилам системы: провайдер отвечает за то, кто вы, а
+         *     не за то, сколько действует ваш доступ.
+         */
+        post: operations["completeSsoLogin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/sso/providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Провайдеры, доступные для входа
+         * @description Вернуть включённых провайдеров для кнопок на экране входа.
+         *
+         *     Отдаётся без токена — иначе экран входа не смог бы его показать. Наружу
+         *     уходят только код и подпись кнопки: ни издателя, ни идентификатора клиента
+         *     анониму знать незачем.
+         */
+        get: operations["listSsoProviders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/sso/{code}/authorize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Начать вход через провайдера
+         * @description Подготовить переход к провайдеру и вернуть адрес авторизации.
+         *
+         *     Возвращается адрес, а не перенаправление: переход выполняет фронтенд, и ему
+         *     же принадлежит решение, открывать провайдера в этой вкладке или в новой.
+         */
+        post: operations["startSsoLogin"];
         delete?: never;
         options?: never;
         head?: never;
@@ -202,6 +303,111 @@ export interface paths {
         get: operations["streamEvents"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/identity-providers/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Список провайдеров
+         * @description Вернуть страницу настроенных провайдеров. Секреты не возвращаются.
+         */
+        get: operations["listIdentityProviders"];
+        put?: never;
+        /**
+         * Завести провайдера
+         * @description Завести внешний источник личности.
+         *
+         *     Секрет клиента принимается, но обратно не отдаётся ни разу: он нужен для
+         *     обмена кода и потому хранится открытым — тем важнее, чтобы наружу он не
+         *     уходил. Забытый секрет заменяется новым здесь же.
+         */
+        post: operations["createIdentityProvider"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/identity-providers/{provider_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Провайдер по идентификатору
+         * @description Вернуть настройки провайдера.
+         */
+        get: operations["getIdentityProvider"];
+        put?: never;
+        post?: never;
+        /**
+         * Удалить провайдера
+         * @description Удалить провайдера и связи с ним. Учётные записи остаются.
+         */
+        delete: operations["deleteIdentityProvider"];
+        options?: never;
+        head?: never;
+        /**
+         * Изменить провайдера
+         * @description Изменить настройки. Кэш адресов и ключей сбрасывается сразу.
+         */
+        patch: operations["updateIdentityProvider"];
+        trace?: never;
+    };
+    "/api/v1/identity-providers/{provider_id}/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Проверить связь с источником
+         * @description Обратиться к источнику и вернуть то, что он о себе сообщил.
+         *
+         *     Для OIDC это адреса из документа конфигурации, для каталога — параметры
+         *     соединения и число найденных записей. Проверка при настройке: опечатка в
+         *     адресе иначе обнаружится только первым живым пользователем, который не смог
+         *     войти.
+         */
+        post: operations["checkIdentityProvider"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/identity-providers/{provider_id}/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Синхронизировать каталог
+         * @description Свести состав учётных записей и ролей с содержимым каталога прямо сейчас.
+         *
+         *     Тот же проход, что выполняет воркер по расписанию. Нужен при настройке:
+         *     ждать очередного прохода, чтобы проверить фильтр и правила ролей, значит
+         *     настраивать вслепую.
+         */
+        post: operations["syncIdentityProvider"];
         delete?: never;
         options?: never;
         head?: never;
@@ -376,6 +582,105 @@ export interface paths {
         patch: operations["updateStatus"];
         trace?: never;
     };
+    "/api/v1/teams/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Список команд
+         * @description Вернуть страницу команд поддержки.
+         */
+        get: operations["listTeams"];
+        put?: never;
+        /**
+         * Создать команду
+         * @description Создать команду поддержки.
+         */
+        post: operations["createTeam"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/teams/{team_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Команда по идентификатору
+         * @description Вернуть команду.
+         */
+        get: operations["getTeam"];
+        put?: never;
+        post?: never;
+        /**
+         * Удалить команду
+         * @description Удалить команду. Её заявки возвращаются в общую очередь.
+         */
+        delete: operations["deleteTeam"];
+        options?: never;
+        head?: never;
+        /**
+         * Изменить команду
+         * @description Изменить команду.
+         */
+        patch: operations["updateTeam"];
+        trace?: never;
+    };
+    "/api/v1/teams/{team_id}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Состав команды
+         * @description Вернуть участников команды.
+         *
+         *     Справочник фиксированного размера: команда из сотен человек перестаёт быть
+         *     очередью, поэтому пагинация здесь избыточна.
+         */
+        get: operations["listTeamMembers"];
+        put?: never;
+        /**
+         * Включить сотрудника в команду
+         * @description Включить сотрудника в команду.
+         */
+        post: operations["addTeamMember"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/teams/{team_id}/members/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Исключить сотрудника из команды
+         * @description Исключить сотрудника из команды. Его заявки остаются за ним.
+         */
+        delete: operations["removeTeamMember"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tickets/": {
         parameters: {
             query?: never;
@@ -386,6 +691,9 @@ export interface paths {
         /**
          * Список доступных заявок
          * @description Вернуть страницу заявок, доступных текущему пользователю.
+         *
+         *     Роль ``user`` видит только свои заявки: фильтры сужают эту выборку, но
+         *     расширить её не могут.
          */
         get: operations["listTickets"];
         put?: never;
@@ -427,8 +735,35 @@ export interface paths {
          *
          *     PATCH, а не PUT: схема допускает частичное обновление, а PUT по семантике
          *     заменяет представление целиком.
+         *
+         *     Каждое изменённое поле попадает в журнал заявки отдельной записью с общим
+         *     идентификатором пакета правок (DATA-08).
          */
         patch: operations["updateTicket"];
+        trace?: never;
+    };
+    "/api/v1/tickets/{ticket_id}/assign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Назначить исполнителя
+         * @description Назначить или снять исполнителя заявки.
+         *
+         *     Доступно только сотрудникам поддержки: заявитель не должен распоряжаться
+         *     очередью. Исполнителем может стать лишь активный сотрудник с ролью ``agent``
+         *     или ``admin``.
+         */
+        patch: operations["assignTicket"];
         trace?: never;
     };
     "/api/v1/tickets/{ticket_id}/comments": {
@@ -589,7 +924,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/health": {
+    "/api/v1/webhooks/": {
         parameters: {
             query?: never;
             header?: never;
@@ -597,13 +932,138 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Проверка живости
-         * @description Проверка живости процесса.
-         *
-         *     Готовность зависимостей (PostgreSQL, Valkey) здесь не проверяется —
-         *     разделение на ``/health/live`` и ``/health/ready`` относится к M8 (ARCH-05).
+         * Список подписок
+         * @description Вернуть страницу подписок. Секреты не возвращаются.
          */
-        get: operations["health"];
+        get: operations["listWebhooks"];
+        put?: never;
+        /**
+         * Создать подписку
+         * @description Создать подписку и получить секрет подписи.
+         *
+         *     Секрет показывается единственный раз — сохраните его на стороне получателя
+         *     сразу. Забытый секрет не восстанавливается, а заменяется ротацией.
+         */
+        post: operations["createWebhook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/webhooks/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * События, доступные для подписки
+         * @description Вернуть перечень событий, на которые можно подписаться.
+         *
+         *     Справочник отдаётся API, а не зашивается в интерфейс: иначе новое событие
+         *     появлялось бы в системе, но не в списке, который видит администратор.
+         */
+        get: operations["listWebhookEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/webhooks/{endpoint_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Подписка по идентификатору
+         * @description Вернуть подписку.
+         */
+        get: operations["getWebhook"];
+        put?: never;
+        post?: never;
+        /**
+         * Удалить подписку
+         * @description Удалить подписку вместе со всеми её событиями.
+         */
+        delete: operations["deleteWebhook"];
+        options?: never;
+        head?: never;
+        /**
+         * Изменить подписку
+         * @description Изменить подписку. Переданный список событий заменяет прежний целиком.
+         */
+        patch: operations["updateWebhook"];
+        trace?: never;
+    };
+    "/api/v1/webhooks/{endpoint_id}/secret": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Сменить секрет подписи
+         * @description Сгенерировать новый секрет подписи.
+         *
+         *     Смена мгновенная: следующее же уведомление уйдёт с новой подписью, поэтому
+         *     получателя нужно предупредить заранее.
+         */
+        post: operations["rotateWebhookSecret"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/health/live": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Проба живости
+         * @description Проверить, что процесс жив и обслуживает запросы.
+         *
+         *     Зависимости здесь намеренно не проверяются: перезапуск пода не восстановит
+         *     упавшую базу, а лишь оборвёт обработку текущих запросов.
+         */
+        get: operations["healthLive"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/health/ready": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Проба готовности
+         * @description Проверить готовность обслуживать запросы.
+         *
+         *     Проверяются обе зависимости, даже если первая уже отказала: инженеру нужна
+         *     полная картина, а не первая же ошибка. При отказе возвращается 503 —
+         *     Kubernetes выводит под из балансировки, не перезапуская его.
+         */
+        get: operations["healthReady"];
         put?: never;
         post?: never;
         delete?: never;
@@ -617,6 +1077,47 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /**
+         * AuditAction
+         * @description Категория записи журнала.
+         *
+         *     Отвечает на вопрос «что произошло», тогда как ``field`` отвечает «что
+         *     именно изменилось». Без категории смена исполнителя и смена приоритета
+         *     отличались бы только именем поля, и построить ленту событий заявки, не зная
+         *     заранее всех имён колонок, было бы нельзя.
+         * @enum {string}
+         */
+        AuditAction: "created" | "updated" | "status_changed" | "assigned" | "commented" | "routed" | "sla_breached";
+        /**
+         * AuthorizeOut
+         * @description Куда отправить пользователя, чтобы он представился провайдеру.
+         */
+        AuthorizeOut: {
+            /**
+             * Authorization Url
+             * @description Полный адрес перехода к провайдеру
+             */
+            authorization_url: string;
+            /**
+             * State
+             * @description Значение, связывающее ответ провайдера с этой попыткой входа
+             */
+            state: string;
+        };
+        /**
+         * CallbackIn
+         * @description Код авторизации, полученный от провайдера.
+         *
+         *     Провайдер возвращается не сюда, а на адрес фронтенда: код в адресной строке
+         *     попадает в журнал прокси и в историю браузера, поэтому фронтенд немедленно
+         *     пересылает его сюда телом запроса и очищает адрес.
+         */
+        CallbackIn: {
+            /** Code */
+            code: string;
+            /** State */
+            state: string;
+        };
+        /**
          * CategoryIn
          * @description Категория заявок.
          */
@@ -625,6 +1126,11 @@ export interface components {
             name: string;
             /** Parent Id */
             parent_id?: number | null;
+            /**
+             * Team Id
+             * @description Команда, в очередь которой направляются заявки категории
+             */
+            team_id?: number | null;
         };
         /**
          * CategoryOut
@@ -637,6 +1143,11 @@ export interface components {
             name: string;
             /** Parent Id */
             parent_id?: number | null;
+            /**
+             * Team Id
+             * @description Команда, в очередь которой направляются заявки категории
+             */
+            team_id?: number | null;
         };
         /**
          * CommentCreate
@@ -676,12 +1187,46 @@ export interface components {
             ticket_id: number;
         };
         /**
+         * ExternalIdentityOut
+         * @description Связь учётной записи с личностью во внешнем каталоге.
+         */
+        ExternalIdentityOut: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Email */
+            email: string | null;
+            /** Last Login At */
+            last_login_at: string | null;
+            /** Provider Code */
+            provider_code: string;
+            /** Provider Name */
+            provider_name: string;
+            /** Subject */
+            subject: string;
+        };
+        /**
          * HistoryOut
          * @description Запись журнала изменений.
+         *
+         *     Одна запись — одно изменившееся поле. Правки, внесённые одной операцией,
+         *     несут общий ``changeset_id`` (DATA-08).
          */
         HistoryOut: {
-            /** Actor Id */
+            /** @description Что произошло: создание, правка, смена статуса, ... */
+            action: components["schemas"]["AuditAction"];
+            /**
+             * Actor Id
+             * @description Автор изменения; null — изменение внесла система
+             */
             actor_id: string | null;
+            /**
+             * Changeset Id
+             * @description Пакет правок, внесённых одной операцией
+             */
+            changeset_id: string | null;
             /**
              * Created At
              * Format: date-time
@@ -699,6 +1244,152 @@ export interface components {
             ticket_id: number;
         };
         /**
+         * LdapSettingsIn
+         * @description Параметры подключения к каталогу LDAP или Active Directory.
+         * @example {
+         *       "bind_dn": "cn=helpdesk,ou=service,dc=example,dc=com",
+         *       "bind_password": "<пароль служебной записи>",
+         *       "group_base_dn": "ou=groups,dc=example,dc=com",
+         *       "group_filter": "(&(objectClass=groupOfNames)(member={dn}))",
+         *       "server_uri": "ldaps://dc.example.com:636",
+         *       "tls_mode": "ldaps",
+         *       "uid_attribute": "entryUUID",
+         *       "user_base_dn": "ou=people,dc=example,dc=com",
+         *       "user_filter": "(&(objectClass=person)(|(uid={login})(mail={login})))"
+         *     }
+         */
+        LdapSettingsIn: {
+            /**
+             * Bind Dn
+             * @description Служебная запись для поиска: анонимный поиск в AD запрещён
+             */
+            bind_dn: string;
+            /** Bind Password */
+            bind_password: string;
+            /**
+             * Ca Certificate
+             * @description Корневой сертификат в PEM для частного удостоверяющего центра
+             */
+            ca_certificate?: string | null;
+            /**
+             * Connect Timeout Seconds
+             * @default 10
+             */
+            connect_timeout_seconds: number;
+            /**
+             * Email Attribute
+             * @default mail
+             */
+            email_attribute: string;
+            /**
+             * Group Attribute
+             * @default memberOf
+             */
+            group_attribute: string;
+            /**
+             * Group Base Dn
+             * @description Обратный поиск групп, если memberOf не заполняется
+             */
+            group_base_dn?: string | null;
+            /**
+             * Group Filter
+             * @description Шаблон обратного поиска с подстановкой {dn}
+             */
+            group_filter?: string | null;
+            /**
+             * Name Attribute
+             * @default cn
+             */
+            name_attribute: string;
+            /**
+             * Page Size
+             * @default 500
+             */
+            page_size: number;
+            /**
+             * Server Uri
+             * @description ldaps://узел:636 либо ldap://узел:389 при StartTLS
+             */
+            server_uri: string;
+            /**
+             * Sync Enabled
+             * @default true
+             */
+            sync_enabled: boolean;
+            /**
+             * @description Режима без шифрования нет: простой bind передаёт пароль пользователя открытым текстом
+             * @default ldaps
+             */
+            tls_mode: components["schemas"]["TlsMode"];
+            /**
+             * Uid Attribute
+             * @description Неизменный идентификатор записи: entryUUID в OpenLDAP, objectGUID в AD
+             * @default entryUUID
+             */
+            uid_attribute: string;
+            /** User Base Dn */
+            user_base_dn: string;
+            /**
+             * User Filter
+             * @description Шаблон с подстановкой {login}; значение экранируется по RFC 4515
+             * @default (&(objectClass=person)(|(uid={login})(mail={login})))
+             */
+            user_filter: string;
+            /**
+             * Verify Certificate
+             * @default true
+             */
+            verify_certificate: boolean;
+        };
+        /**
+         * LdapSettingsOut
+         * @description Параметры каталога без пароля служебной записи.
+         */
+        LdapSettingsOut: {
+            /** Bind Dn */
+            bind_dn: string;
+            /** Connect Timeout Seconds */
+            connect_timeout_seconds: number;
+            /** Email Attribute */
+            email_attribute: string;
+            /** Group Attribute */
+            group_attribute: string;
+            /** Group Base Dn */
+            group_base_dn: string | null;
+            /** Group Filter */
+            group_filter: string | null;
+            /** Last Sync At */
+            last_sync_at: string | null;
+            /** Name Attribute */
+            name_attribute: string;
+            /** Page Size */
+            page_size: number;
+            /** Server Uri */
+            server_uri: string;
+            /** Sync Enabled */
+            sync_enabled: boolean;
+            tls_mode: components["schemas"]["TlsMode"];
+            /** Uid Attribute */
+            uid_attribute: string;
+            /** User Base Dn */
+            user_base_dn: string;
+            /** User Filter */
+            user_filter: string;
+            /** Verify Certificate */
+            verify_certificate: boolean;
+        };
+        /**
+         * LivenessOut
+         * @description Ответ пробы живости.
+         */
+        LivenessOut: {
+            /**
+             * Status
+             * @constant
+             */
+            status: "ok";
+        };
+        /**
          * LoginIn
          * @description Учётные данные для входа.
          */
@@ -710,6 +1401,18 @@ export interface components {
             email: string;
             /** Password */
             password: string;
+        };
+        /**
+         * LogoutOut
+         * @description Результат выхода.
+         *
+         *     ``end_session_url`` заполняется, если сессия открыта через провайдера: чтобы
+         *     выход состоялся, у него нужно закрыть сессию тоже. Иначе нажатие «Войти»
+         *     немедленно вернёт пользователя обратно без единого вопроса.
+         */
+        LogoutOut: {
+            /** End Session Url */
+            end_session_url?: string | null;
         };
         /**
          * MeOut
@@ -756,8 +1459,14 @@ export interface components {
         /**
          * NotificationOut
          * @description Уведомление в очереди.
+         *
+         *     Показывает не только текущее состояние, но и историю попыток: без числа
+         *     попыток и времени следующей разобрать, застряло уведомление или просто ждёт
+         *     очередного повтора, нельзя.
          */
         NotificationOut: {
+            /** Attempts */
+            attempts: number;
             channel: components["schemas"]["NotificationChannel"];
             /**
              * Created At
@@ -766,24 +1475,117 @@ export interface components {
             created_at: string;
             /** Error */
             error: string | null;
+            event_type: components["schemas"]["TicketEvent"] | null;
             /** Id */
             id: number;
+            /** Next Attempt At */
+            next_attempt_at: string | null;
             /** Payload */
             payload: string;
+            /** Recipient */
+            recipient: string | null;
             status: components["schemas"]["NotificationStatus"];
             /** Ticket Id */
             ticket_id: number | null;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
         };
         /**
          * NotificationStatus
          * @description Состояние уведомления в очереди.
+         *
+         *     ``SENDING`` появляется в момент, когда воркер забрал уведомление в работу.
+         *     Без этого состояния два воркера, одновременно вынувшие из очереди один и тот
+         *     же идентификатор, отправили бы письмо дважды: переход
+         *     ``queued|error -> sending`` выполняется одним UPDATE с условием на текущий
+         *     статус, и выигрывает ровно один.
+         *
+         *     ``DEAD`` — исчерпаны попытки. Запись остаётся в базе: уведомление, которое
+         *     не удалось доставить, важнее доставленного, и удалять его нельзя.
          * @enum {string}
          */
-        NotificationStatus: "queued" | "sent" | "error";
+        NotificationStatus: "queued" | "sending" | "sent" | "error" | "dead";
+        /**
+         * OidcSettingsIn
+         * @description Параметры подключения к OIDC-провайдеру.
+         * @example {
+         *       "client_id": "helpdesk",
+         *       "client_secret": "<секрет из настроек провайдера>",
+         *       "issuer": "https://id.example.com/application/o/helpdesk/",
+         *       "scopes": "openid profile email"
+         *     }
+         */
+        OidcSettingsIn: {
+            /** Client Id */
+            client_id: string;
+            /** Client Secret */
+            client_secret: string;
+            /**
+             * Discovery Url
+             * @description Документ конфигурации; по умолчанию собирается из issuer
+             */
+            discovery_url?: string | null;
+            /**
+             * Issuer
+             * Format: uri
+             * @description Ожидаемое значение claim iss
+             */
+            issuer: string;
+            /**
+             * Scopes
+             * @default openid profile email
+             */
+            scopes: string;
+        };
+        /**
+         * OidcSettingsOut
+         * @description Параметры OIDC-провайдера без секрета.
+         */
+        OidcSettingsOut: {
+            /** Client Id */
+            client_id: string;
+            /** Discovery Url */
+            discovery_url: string | null;
+            /** Issuer */
+            issuer: string;
+            /** Scopes */
+            scopes: string;
+        };
         /** Page[NotificationOut] */
         Page_NotificationOut_: {
             /** Items */
             items: components["schemas"]["NotificationOut"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /**
+             * Total
+             * @description Общее число записей, удовлетворяющих фильтру
+             */
+            total: number;
+        };
+        /** Page[ProviderOut] */
+        Page_ProviderOut_: {
+            /** Items */
+            items: components["schemas"]["ProviderOut"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /**
+             * Total
+             * @description Общее число записей, удовлетворяющих фильтру
+             */
+            total: number;
+        };
+        /** Page[TeamOut] */
+        Page_TeamOut_: {
+            /** Items */
+            items: components["schemas"]["TeamOut"][];
             /** Limit */
             limit: number;
             /** Offset */
@@ -812,6 +1614,20 @@ export interface components {
         Page_UserOut_: {
             /** Items */
             items: components["schemas"]["UserOut"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /**
+             * Total
+             * @description Общее число записей, удовлетворяющих фильтру
+             */
+            total: number;
+        };
+        /** Page[WebhookOut] */
+        Page_WebhookOut_: {
+            /** Items */
+            items: components["schemas"]["WebhookOut"][];
             /** Limit */
             limit: number;
             /** Offset */
@@ -852,6 +1668,213 @@ export interface components {
             title: string;
             /** Type */
             type: string;
+        };
+        /**
+         * ProviderIn
+         * @description Настройки внешнего источника личности.
+         *
+         *     Общая часть — правила выдачи ролей и заведения записей — одинакова для
+         *     любого источника; параметры соединения различаются полностью, поэтому
+         *     вложены отдельными блоками. Плоская схема потребовала бы три десятка
+         *     необязательных полей, половина из которых всегда пуста, а какая именно —
+         *     зависит от ``kind``.
+         * @example {
+         *       "code": "authentik",
+         *       "default_role": "user",
+         *       "email_domains": "example.com",
+         *       "kind": "oidc",
+         *       "name": "Вход через Authentik",
+         *       "oidc": {
+         *         "client_id": "helpdesk",
+         *         "client_secret": "<секрет>",
+         *         "issuer": "https://id.example.com/application/o/helpdesk/"
+         *       },
+         *       "role_rules": {
+         *         "helpdesk-admins": "admin",
+         *         "helpdesk-agents": "agent"
+         *       }
+         *     }
+         */
+        ProviderIn: {
+            /**
+             * Allow Jit
+             * @description Заводить запись при первом входе
+             * @default true
+             */
+            allow_jit: boolean;
+            /**
+             * Allow Link By Email
+             * @description Связывать с существующей записью по адресу. Для OIDC выполняется только при email_verified в токене: иначе провайдер без проверки почты позволил бы присвоить чужую учётную запись
+             * @default true
+             */
+            allow_link_by_email: boolean;
+            /**
+             * Code
+             * @description Код в адресе входа; латиница
+             */
+            code: string;
+            /**
+             * Default Role
+             * @default user
+             */
+            default_role: string | null;
+            /**
+             * Email Domains
+             * @description Разрешённые домены адресов через запятую; пусто — все
+             */
+            email_domains?: string | null;
+            /**
+             * Group Claim
+             * @default groups
+             */
+            group_claim: string;
+            /**
+             * Is Active
+             * @default true
+             */
+            is_active: boolean;
+            /** @default oidc */
+            kind: components["schemas"]["ProviderKind"];
+            ldap?: components["schemas"]["LdapSettingsIn"] | null;
+            /**
+             * Name
+             * @description Подпись на кнопке входа
+             */
+            name: string;
+            oidc?: components["schemas"]["OidcSettingsIn"] | null;
+            /**
+             * Role Rules
+             * @description Соответствие «группа каталога → роль системы»
+             */
+            role_rules?: {
+                [key: string]: string;
+            };
+            /**
+             * Sync Roles
+             * @default true
+             */
+            sync_roles: boolean;
+        };
+        /**
+         * ProviderKind
+         * @description Тип внешнего источника личности.
+         *
+         *     LDAP и SAML объявлены заранее: они входят в тот же milestone, и заводить
+         *     ради них второе перечисление с теми же значениями пришлось бы всё равно.
+         * @enum {string}
+         */
+        ProviderKind: "oidc" | "ldap" | "saml";
+        /**
+         * ProviderOut
+         * @description Провайдер в админ-панели.
+         *
+         *     Секретов здесь нет и не появится: обмен кода и привязка к каталогу требуют
+         *     самих секретов, а не их хэшей, поэтому в базе они лежат открытыми — тем
+         *     важнее, чтобы наружу они не уходили ни разу. Забытый секрет заменяется новым.
+         */
+        ProviderOut: {
+            /** Allow Jit */
+            allow_jit: boolean;
+            /** Allow Link By Email */
+            allow_link_by_email: boolean;
+            /** Code */
+            code: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Default Role */
+            default_role: string | null;
+            /** Email Domains */
+            email_domains: string | null;
+            /** Group Claim */
+            group_claim: string;
+            /** Id */
+            id: number;
+            /** Is Active */
+            is_active: boolean;
+            kind: components["schemas"]["ProviderKind"];
+            ldap?: components["schemas"]["LdapSettingsOut"] | null;
+            /**
+             * Linked Accounts
+             * @description Сколько учётных записей связано с провайдером
+             */
+            linked_accounts: number;
+            /** Name */
+            name: string;
+            oidc?: components["schemas"]["OidcSettingsOut"] | null;
+            /** Role Rules */
+            role_rules: {
+                [key: string]: string;
+            };
+            /** Sync Roles */
+            sync_roles: boolean;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /**
+         * ProviderPublicOut
+         * @description Провайдер в том виде, в каком его видит экран входа.
+         *
+         *     Ровно то, что нужно для кнопки «войти через ...». Ни издателя, ни
+         *     идентификатора клиента: список отдаётся без аутентификации, и сообщать
+         *     анониму строение внутренней инфраструктуры незачем.
+         */
+        ProviderPublicOut: {
+            /** Code */
+            code: string;
+            kind: components["schemas"]["ProviderKind"];
+            /** Name */
+            name: string;
+        };
+        /**
+         * ProviderUpdate
+         * @description Изменяемые настройки провайдера.
+         *
+         *     Секреты здесь тоже принимаются: сменить их нужно уметь, а вот прочитать — нет.
+         */
+        ProviderUpdate: {
+            /** Allow Jit */
+            allow_jit?: boolean | null;
+            /** Allow Link By Email */
+            allow_link_by_email?: boolean | null;
+            /** Default Role */
+            default_role?: string | null;
+            /** Email Domains */
+            email_domains?: string | null;
+            /** Group Claim */
+            group_claim?: string | null;
+            /** Is Active */
+            is_active?: boolean | null;
+            ldap?: components["schemas"]["LdapSettingsIn"] | null;
+            /** Name */
+            name?: string | null;
+            oidc?: components["schemas"]["OidcSettingsIn"] | null;
+            /** Role Rules */
+            role_rules?: {
+                [key: string]: string;
+            } | null;
+            /** Sync Roles */
+            sync_roles?: boolean | null;
+        };
+        /**
+         * ReadinessOut
+         * @description Ответ пробы готовности с разбивкой по зависимостям.
+         */
+        ReadinessOut: {
+            /** Checks */
+            checks: {
+                [key: string]: string;
+            };
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ok" | "degraded";
         };
         /**
          * RefreshIn
@@ -935,25 +1958,192 @@ export interface components {
             name: string;
         };
         /**
+         * SyncReportOut
+         * @description Итог обхода каталога.
+         */
+        SyncReportOut: {
+            /**
+             * Deactivated
+             * @description Сколько записей отключено: исчезли из каталога
+             */
+            deactivated: number;
+            /**
+             * Failed
+             * @description Причина, если обход не выполнен
+             */
+            failed?: string | null;
+            /**
+             * Linked
+             * @description У скольких связанных записей обновлены роли
+             */
+            linked: number;
+            /** Provider Code */
+            provider_code: string;
+            /**
+             * Seen
+             * @description Сколько записей вернул каталог
+             */
+            seen: number;
+        };
+        /**
+         * TeamIn
+         * @description Данные для создания команды.
+         * @example {
+         *       "code": "infra",
+         *       "description": "Серверы, сеть, доступы",
+         *       "is_active": true,
+         *       "name": "Инфраструктура"
+         *     }
+         */
+        TeamIn: {
+            /** Code */
+            code: string;
+            /** Description */
+            description?: string | null;
+            /**
+             * Is Active
+             * @default true
+             */
+            is_active: boolean;
+            /** Name */
+            name: string;
+        };
+        /**
+         * TeamMemberIn
+         * @description Включение сотрудника в команду.
+         */
+        TeamMemberIn: {
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+        };
+        /**
+         * TeamMemberOut
+         * @description Участник команды.
+         *
+         *     Возвращает и имя с адресом: без них интерфейс на каждый идентификатор
+         *     запрашивал бы карточку пользователя отдельно.
+         */
+        TeamMemberOut: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Email */
+            email: string;
+            /** Full Name */
+            full_name: string;
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+        };
+        /**
+         * TeamOut
+         * @description Представление команды.
+         */
+        TeamOut: {
+            /** Code */
+            code: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Description */
+            description: string | null;
+            /** Id */
+            id: number;
+            /** Is Active */
+            is_active: boolean;
+            /** Name */
+            name: string;
+        };
+        /**
+         * TeamUpdate
+         * @description Изменяемые поля команды.
+         */
+        TeamUpdate: {
+            /** Code */
+            code?: string | null;
+            /** Description */
+            description?: string | null;
+            /** Is Active */
+            is_active?: boolean | null;
+            /** Name */
+            name?: string | null;
+        };
+        /**
+         * TicketAssign
+         * @description Назначение исполнителя.
+         *
+         *     ``null`` снимает исполнителя и возвращает заявку в очередь команды.
+         * @example {
+         *       "assignee_id": "6f1b0d2e-6a4c-4f3f-9c5e-2b0a1d7c8e93"
+         *     }
+         */
+        TicketAssign: {
+            /**
+             * Assignee Id
+             * @description Сотрудник поддержки; null — снять исполнителя
+             */
+            assignee_id?: string | null;
+        };
+        /**
          * TicketCreate
          * @description Данные для создания заявки.
          *
          *     ``requester_id`` отсутствует намеренно: заявитель определяется по токену.
          *     Пока поле принималось из тела, заявку можно было создать от чужого имени
          *     (SEC-02).
+         * @example {
+         *       "body": "При входе появляется ошибка 502. Воспроизводится с трёх машин.",
+         *       "category_id": 1,
+         *       "priority_id": 2,
+         *       "sla_policy_id": 1,
+         *       "subject": "Не открывается корпоративный портал"
+         *     }
          */
         TicketCreate: {
-            /** Body */
+            /**
+             * Body
+             * @description Подробное описание: что сделали и что получили
+             */
             body: string;
-            /** Category Id */
+            /**
+             * Category Id
+             * @description Категория. Определяет команду, в очередь которой попадёт заявка
+             */
             category_id?: number | null;
-            /** Priority Id */
+            /**
+             * Priority Id
+             * @description Идентификатор из справочника приоритетов
+             */
             priority_id: number;
-            /** Sla Policy Id */
+            /**
+             * Sla Policy Id
+             * @description Политика SLA. Задаёт сроки первого ответа и решения
+             */
             sla_policy_id?: number | null;
-            /** Subject */
+            /**
+             * Subject
+             * @description Краткая формулировка проблемы
+             */
             subject: string;
         };
+        /**
+         * TicketEvent
+         * @description Событие жизненного цикла заявки.
+         *
+         *     Значения попадают в тело webhook и в поле ``type`` кадра SSE, поэтому
+         *     переименование члена — несовместимое изменение контракта.
+         * @enum {string}
+         */
+        TicketEvent: "ticket.created" | "ticket.updated" | "ticket.status_changed" | "ticket.assigned" | "ticket.comment_added" | "ticket.sla_breached";
         /**
          * TicketOut
          * @description Представление заявки.
@@ -978,6 +2168,10 @@ export interface components {
             created_at: string;
             /** Due At */
             due_at: string | null;
+            /** First Responded At */
+            first_responded_at: string | null;
+            /** First Response Breached At */
+            first_response_breached_at: string | null;
             /** First Response Due At */
             first_response_due_at: string | null;
             /** Id */
@@ -991,6 +2185,8 @@ export interface components {
              * Format: uuid
              */
             requester_id: string;
+            /** Resolution Breached At */
+            resolution_breached_at: string | null;
             sla_policy?: components["schemas"]["SLAOut"] | null;
             /** Sla Policy Id */
             sla_policy_id: number | null;
@@ -999,6 +2195,9 @@ export interface components {
             status_id: number;
             /** Subject */
             subject: string;
+            team?: components["schemas"]["TeamOut"] | null;
+            /** Team Id */
+            team_id: number | null;
             /**
              * Updated At
              * Format: date-time
@@ -1036,6 +2235,17 @@ export interface components {
             /** Subject */
             subject?: string | null;
         };
+        /**
+         * TlsMode
+         * @description Способ защиты соединения с каталогом.
+         *
+         *     Незащищённого варианта здесь нет намеренно: пароль пользователя уходит в
+         *     каталог в открытом виде при простом bind, и перехват сети даёт его целиком.
+         *     Послабление для локального стенда задаётся отдельной настройкой приложения,
+         *     а не значением этого перечисления.
+         * @enum {string}
+         */
+        TlsMode: "ldaps" | "starttls";
         /**
          * TokenOut
          * @description Выданная пара токенов.
@@ -1097,6 +2307,109 @@ export interface components {
              */
             user_id: string;
         };
+        /**
+         * WebhookCreated
+         * @description Созданная подписка вместе с секретом подписи.
+         *
+         *     Единственное место, где секрет уходит наружу. Значение нужно сохранить у
+         *     получателя сразу: повторно его не покажут, а забытый секрет заменяется
+         *     ротацией.
+         */
+        WebhookCreated: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Events */
+            events: components["schemas"]["TicketEvent"][];
+            /** Id */
+            id: number;
+            /** Is Active */
+            is_active: boolean;
+            /** Name */
+            name: string;
+            /** Secret */
+            secret: string;
+            /** Url */
+            url: string;
+        };
+        /**
+         * WebhookIn
+         * @description Данные для создания подписки.
+         * @example {
+         *       "events": [
+         *         "ticket.created",
+         *         "ticket.sla_breached"
+         *       ],
+         *       "is_active": true,
+         *       "name": "Мониторинг дежурной смены",
+         *       "url": "https://ops.example.com/hooks/helpdesk"
+         *     }
+         */
+        WebhookIn: {
+            /** Events */
+            events: components["schemas"]["TicketEvent"][];
+            /**
+             * Is Active
+             * @default true
+             */
+            is_active: boolean;
+            /** Name */
+            name: string;
+            /**
+             * Url
+             * Format: uri
+             */
+            url: string;
+        };
+        /**
+         * WebhookOut
+         * @description Представление подписки.
+         *
+         *     Секрета здесь нет и быть не должно: он показывается единственный раз, при
+         *     создании. Иначе доступ к списку подписок давал бы возможность подписывать
+         *     поддельные уведомления от нашего имени.
+         */
+        WebhookOut: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Events */
+            events: components["schemas"]["TicketEvent"][];
+            /** Id */
+            id: number;
+            /** Is Active */
+            is_active: boolean;
+            /** Name */
+            name: string;
+            /** Url */
+            url: string;
+        };
+        /**
+         * WebhookSecret
+         * @description Новый секрет после ротации.
+         */
+        WebhookSecret: {
+            /** Secret */
+            secret: string;
+        };
+        /**
+         * WebhookUpdate
+         * @description Изменяемые поля подписки.
+         */
+        WebhookUpdate: {
+            /** Events */
+            events?: components["schemas"]["TicketEvent"][] | null;
+            /** Is Active */
+            is_active?: boolean | null;
+            /** Name */
+            name?: string | null;
+            /** Url */
+            url?: string | null;
+        };
     };
     responses: never;
     parameters: never;
@@ -1106,6 +2419,44 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    listMyIdentities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExternalIdentityOut"][];
+                };
+            };
+            /** @description Ошибка запроса (RFC 9457) */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Внутренняя ошибка (RFC 9457) */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
     login: {
         parameters: {
             query?: never;
@@ -1158,11 +2509,13 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Successful Response */
-            204: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["LogoutOut"];
+                };
             };
             /** @description Ошибка запроса (RFC 9457) */
             "4XX": {
@@ -1286,6 +2639,126 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MeOut"];
+                };
+            };
+            /** @description Ошибка запроса (RFC 9457) */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Внутренняя ошибка (RFC 9457) */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    completeSsoLogin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CallbackIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TokenOut"];
+                };
+            };
+            /** @description Ошибка запроса (RFC 9457) */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Внутренняя ошибка (RFC 9457) */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    listSsoProviders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderPublicOut"][];
+                };
+            };
+            /** @description Ошибка запроса (RFC 9457) */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Внутренняя ошибка (RFC 9457) */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    startSsoLogin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthorizeOut"];
                 };
             };
             /** @description Ошибка запроса (RFC 9457) */
@@ -1524,6 +2997,293 @@ export interface operations {
                 };
                 content: {
                     "text/event-stream": unknown;
+                };
+            };
+            /** @description Ошибка запроса (RFC 9457) */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Внутренняя ошибка (RFC 9457) */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    listIdentityProviders: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_ProviderOut_"];
+                };
+            };
+            /** @description Ошибка запроса (RFC 9457) */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Внутренняя ошибка (RFC 9457) */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    createIdentityProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProviderIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderOut"];
+                };
+            };
+            /** @description Ошибка запроса (RFC 9457) */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Внутренняя ошибка (RFC 9457) */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    getIdentityProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderOut"];
+                };
+            };
+            /** @description Ошибка запроса (RFC 9457) */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Внутренняя ошибка (RFC 9457) */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    deleteIdentityProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Ошибка запроса (RFC 9457) */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Внутренняя ошибка (RFC 9457) */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    updateIdentityProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProviderUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderOut"];
+                };
+            };
+            /** @description Ошибка запроса (RFC 9457) */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Внутренняя ошибка (RFC 9457) */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    checkIdentityProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Ошибка запроса (RFC 9457) */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Внутренняя ошибка (RFC 9457) */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    syncIdentityProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SyncReportOut"];
                 };
             };
             /** @description Ошибка запроса (RFC 9457) */
@@ -1992,13 +3752,347 @@ export interface operations {
             };
         };
     };
+    listTeams: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_TeamOut_"];
+                };
+            };
+            /** @description Ошибка запроса (RFC 9457) */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Внутренняя ошибка (RFC 9457) */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    createTeam: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TeamIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamOut"];
+                };
+            };
+            /** @description Ошибка запроса (RFC 9457) */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Внутренняя ошибка (RFC 9457) */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    getTeam: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                team_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamOut"];
+                };
+            };
+            /** @description Ошибка запроса (RFC 9457) */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Внутренняя ошибка (RFC 9457) */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    deleteTeam: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                team_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Ошибка запроса (RFC 9457) */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Внутренняя ошибка (RFC 9457) */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    updateTeam: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                team_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TeamUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamOut"];
+                };
+            };
+            /** @description Ошибка запроса (RFC 9457) */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Внутренняя ошибка (RFC 9457) */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    listTeamMembers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                team_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamMemberOut"][];
+                };
+            };
+            /** @description Ошибка запроса (RFC 9457) */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Внутренняя ошибка (RFC 9457) */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    addTeamMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                team_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TeamMemberIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamMemberOut"];
+                };
+            };
+            /** @description Ошибка запроса (RFC 9457) */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Внутренняя ошибка (RFC 9457) */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    removeTeamMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                team_id: number;
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Ошибка запроса (RFC 9457) */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Внутренняя ошибка (RFC 9457) */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
     listTickets: {
         parameters: {
             query?: {
                 /** @description Поиск по теме и описанию */
                 q?: string | null;
+                /** @description Фильтр по приоритету */
                 priority_id?: number | null;
+                /** @description Фильтр по статусу */
                 status_id?: number | null;
+                /** @description Фильтр по исполнителю */
+                assignee_id?: string | null;
+                /** @description Очередь команды */
+                team_id?: number | null;
                 limit?: number;
                 offset?: number;
             };
@@ -2169,6 +4263,50 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["TicketUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TicketOut"];
+                };
+            };
+            /** @description Ошибка запроса (RFC 9457) */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Внутренняя ошибка (RFC 9457) */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    assignTicket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ticket_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TicketAssign"];
             };
         };
         responses: {
@@ -2611,7 +4749,90 @@ export interface operations {
             };
         };
     };
-    health: {
+    listWebhooks: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_WebhookOut_"];
+                };
+            };
+            /** @description Ошибка запроса (RFC 9457) */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Внутренняя ошибка (RFC 9457) */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    createWebhook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WebhookIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookCreated"];
+                };
+            };
+            /** @description Ошибка запроса (RFC 9457) */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Внутренняя ошибка (RFC 9457) */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    listWebhookEvents: {
         parameters: {
             query?: never;
             header?: never;
@@ -2626,9 +4847,254 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: string;
-                    };
+                    "application/json": components["schemas"]["TicketEvent"][];
+                };
+            };
+            /** @description Ошибка запроса (RFC 9457) */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Внутренняя ошибка (RFC 9457) */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    getWebhook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                endpoint_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookOut"];
+                };
+            };
+            /** @description Ошибка запроса (RFC 9457) */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Внутренняя ошибка (RFC 9457) */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    deleteWebhook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                endpoint_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Ошибка запроса (RFC 9457) */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Внутренняя ошибка (RFC 9457) */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    updateWebhook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                endpoint_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WebhookUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookOut"];
+                };
+            };
+            /** @description Ошибка запроса (RFC 9457) */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Внутренняя ошибка (RFC 9457) */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    rotateWebhookSecret: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                endpoint_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookSecret"];
+                };
+            };
+            /** @description Ошибка запроса (RFC 9457) */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Внутренняя ошибка (RFC 9457) */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    healthLive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LivenessOut"];
+                };
+            };
+            /** @description Ошибка запроса (RFC 9457) */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Внутренняя ошибка (RFC 9457) */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    healthReady: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadinessOut"];
+                };
+            };
+            /** @description Зависимости недоступны */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadinessOut"];
                 };
             };
             /** @description Ошибка запроса (RFC 9457) */

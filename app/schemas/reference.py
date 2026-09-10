@@ -7,6 +7,7 @@ from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
+from app.domain.events import TicketEvent
 from app.domain.notifications import NotificationChannel, NotificationStatus
 
 
@@ -15,6 +16,10 @@ class CategoryIn(BaseModel):
 
     name: Annotated[str, StringConstraints(min_length=2, max_length=100)]
     parent_id: int | None = None
+    # Правило автомаршрутизации: заявка этой категории уходит в очередь команды.
+    team_id: int | None = Field(
+        default=None, description="Команда, в очередь которой направляются заявки категории"
+    )
 
 
 class CategoryOut(CategoryIn):
@@ -77,14 +82,24 @@ class NotificationIn(BaseModel):
 
 
 class NotificationOut(BaseModel):
-    """Уведомление в очереди."""
+    """Уведомление в очереди.
+
+    Показывает не только текущее состояние, но и историю попыток: без числа
+    попыток и времени следующей разобрать, застряло уведомление или просто ждёт
+    очередного повтора, нельзя.
+    """
 
     model_config = ConfigDict(from_attributes=True)
 
     id: int
     ticket_id: int | None
     channel: NotificationChannel
+    event_type: TicketEvent | None
+    recipient: str | None
     payload: str
     status: NotificationStatus
+    attempts: int
+    next_attempt_at: datetime | None
     error: str | None
     created_at: datetime
+    updated_at: datetime

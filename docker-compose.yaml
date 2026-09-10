@@ -9,7 +9,7 @@ services:
       dockerfile: Dockerfile_frontend
     ports:
       - 8001:8080
-    image: dato1/helpdesk-tracker-frontend:v2.0.0
+    image: dato1/helpdesk-tracker-frontend:latest
     restart: unless-stopped
     depends_on:
       - helpdesk-tracker-backend
@@ -22,12 +22,12 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    image: dato1/helpdesk-tracker-backend:v2.0.0
+    image: dato1/helpdesk-tracker-backend:latest
     depends_on:
       postgres:
         condition: service_healthy
     environment:
-      - DATABASE_URL=postgresql+psycopg://helpdesk:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD не задан в .env}@postgres:5432/helpdesk
+      - DATABASE_URL=postgresql+psycopg://helpdesk:1234567890@postgres:5432/helpdesk
       - JWT_SECRET=${JWT_SECRET:?JWT_SECRET не задан в .env}
     command: ["alembic", "-c", "app/alembic.ini", "upgrade", "head"]
     restart: "no"
@@ -39,7 +39,7 @@ services:
       dockerfile: Dockerfile
     ports:
       - 8000:8000
-    image: dato1/helpdesk-tracker-backend:v2.0.0
+    image: dato1/helpdesk-tracker-backend:latest
     depends_on:
       postgres:
         condition: service_healthy
@@ -73,6 +73,44 @@ services:
       timeout: 5s
       retries: 5
       start_period: 20s
+
+  # Фоновые задачи: доставка уведомлений и контроль сроков SLA (M10). Отдельный
+  # сервис из того же образа, а не поток внутри API: реплик бэкенда несколько, и
+  # каждая запускала бы собственный экземпляр воркера, дублируя отправку.
+  helpdesk-tracker-worker:
+    container_name: helpdesk-tracker-worker
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: dato1/helpdesk-tracker-backend:latest
+    depends_on:
+      postgres:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+      migrations:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      - DATABASE_URL=postgresql+psycopg://helpdesk:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD не задан в .env}@postgres:5432/helpdesk
+      - JWT_SECRET=${JWT_SECRET:?JWT_SECRET не задан в .env}
+      - VALKEY_URL=redis://valkey:6379/0
+    command: ["helpdesk", "worker"]
+    healthcheck:
+      # Порт метрик и есть признак жизни: воркер не обслуживает HTTP-API, но
+      # /metrics поднимает при старте и отдаёт, пока живы циклы.
+      test:
+        - CMD-SHELL
+        - >-
+          python -c "import urllib.request,sys;
+          sys.exit(0 if urllib.request.urlopen('http://localhost:9100/metrics',
+          timeout=3).status == 200 else 1)"
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
 
   # Хранилище состояния аутентификации: активные сессии, отозванные токены,
   # счётчики попыток входа. Без него вход невозможен (SEC-06, SEC-07).

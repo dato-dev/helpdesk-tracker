@@ -223,6 +223,6 @@ async def test_logout_revokes_session_in_real_valkey(
     assert (await e2e_client.get("/api/v1/auth/me", headers=headers)).status_code == 200
     assert await pg_valkey.keys("session:*")
 
-    assert (await e2e_client.post("/api/v1/auth/logout", headers=headers)).status_code == 204
+    assert (await e2e_client.post("/api/v1/auth/logout", headers=headers)).status_code == 200
     assert not await pg_valkey.keys("session:*")
     assert (await e2e_client.get("/api/v1/auth/me", headers=headers)).status_code == 401

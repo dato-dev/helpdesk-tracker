@@ -30,6 +30,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { LoginPage } from '@/features/auth/login-page';
 import { RegisterPage } from '@/features/auth/register-page';
+import { SsoCallbackPage } from '@/features/auth/sso-callback-page';
 import { DashboardPage } from '@/features/dashboard/dashboard-page';
 import { NotificationsPage } from '@/features/notifications/notifications-page';
 import { TicketDetailPage } from '@/features/tickets/ticket-detail-page';
@@ -83,6 +84,31 @@ const registerRoute = createRoute({
       <RegisterPage />
     </RedirectIfAuthenticated>
   ),
+});
+
+/*
+ * Адрес возврата от внешнего провайдера. Зарегистрирован у него как
+ * `redirect_uri`, поэтому путь нельзя менять, не поменяв настройку провайдера.
+ * Обёртки RedirectIfAuthenticated здесь нет намеренно: страница сама решает,
+ * куда вести, и делает это после обмена кода на сессию.
+ */
+function ssoCallbackSearch(search: Record<string, unknown>) {
+  // Параметры приходят от провайдера, то есть из внешнего источника: доверять
+  // их форме нельзя, поэтому берётся только то, что действительно строка.
+  const asString = (value: unknown) =>
+    typeof value === 'string' && value.length > 0 ? value : undefined;
+  return {
+    code: asString(search.code),
+    state: asString(search.state),
+    error: asString(search.error),
+  };
+}
+
+const ssoCallbackRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/auth/callback',
+  validateSearch: ssoCallbackSearch,
+  component: SsoCallbackPage,
 });
 
 /** Всё, что ниже, требует открытой сессии. */
@@ -160,6 +186,7 @@ const adminRoute = createRoute({
 const routeTree = rootRoute.addChildren([
   loginRoute,
   registerRoute,
+  ssoCallbackRoute,
   appRoute.addChildren([
     dashboardRoute,
     ticketsRoute,

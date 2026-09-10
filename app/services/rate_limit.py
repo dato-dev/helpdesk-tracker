@@ -51,6 +51,17 @@ async def _hit_window(valkey: Valkey, key: str, limit: int, window_seconds: int)
     return count <= limit
 
 
+async def allow(valkey: Valkey, scope: str, value: str, limit: int, window_seconds: int) -> bool:
+    """Общее скользящее окно для произвольного действия.
+
+    Нужно там, где ограничить надо не вход, а действие, создающее состояние на
+    сервере: начало входа через провайдера кладёт в Valkey запись со сроком
+    жизни в минуты, и без ограничения поток запросов заполняет память.
+    """
+    key = _WINDOW_KEY.format(scope=scope, value=value)
+    return await _hit_window(valkey, key, limit, window_seconds)
+
+
 async def check_login_allowed(valkey: Valkey, client_ip: str, email: str) -> bool:
     """Проверить, разрешена ли попытка входа с этого адреса и для этого email.
 
