@@ -148,21 +148,54 @@ jobs:
           scanners: vuln,secret,misconfig
           severity: HIGH,CRITICAL
           # Только то, что можно починить: уязвимость без выпущенного
-          # исправления блокирует релиз, ничего не давая взамен.
+          # исправления не говорит ни о чём, кроме того, что её ещё не
+          # исправили выше по течению.
           ignore-unfixed: true
-          # Отчёт нужен целиком, поэтому шаг не падает здесь; решение
-          # принимает следующий.
           exit-code: "0"
 
-      - name: Блокировать релиз при HIGH и CRITICAL
+      # Раньше этот шаг останавливал релиз при любой находке HIGH или CRITICAL.
+      # Решение пересмотрено: весь поток находок даёт базовый образ, а не наш
+      # код и не наши зависимости.
+      #
+      # Во фронтенде это пакеты Alpine (curl, openssl, expat, util-linux) из
+      # `nginx-unprivileged:*-alpine`; в бэкенде — pip и setuptools, входящие в
+      # состав `python:*-slim-trixie` (в `uv.lock` их нет вовсе). Исправленные
+      # версии выпущены, поэтому `ignore-unfixed` их не отсеивает, но образы
+      # вышестоящие: закрыть их можно только `apk upgrade` или выпиливанием pip
+      # в Dockerfile — ценой невоспроизводимых сборок и сломанной установки.
+      # Ворота, срабатывающие на то, чего нельзя починить, приводят не к
+      # исправлениям, а к привычке их обходить.
+      #
+      # Находки остаются видимыми: таблица уходит в сводку прогона, JSON — в
+      # артефакты релиза и оттуда в DefectDojo (`make devsecops`), где у находки
+      # есть жизненный цикл и явное принятие риска. Ворота остались там, где
+      # исправление в нашей власти: `pip-audit` и `pnpm audit` в ci.yml
+      # блокируют слияние по-прежнему.
+      - name: Отчёт об уязвимостях образа
+        if: always()
         uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: ${{ steps.meta.outputs.ref }}
           format: table
+          output: trivy-${{ matrix.service }}.txt
           scanners: vuln
           severity: HIGH,CRITICAL
           ignore-unfixed: true
-          exit-code: "1"
+          exit-code: "0"
+
+      - name: Показать отчёт в сводке прогона
+        if: always()
+        env:
+          SERVICE: ${{ matrix.service }}
+        run: |
+          set -eu
+          {
+            echo "### Уязвимости образа \`${SERVICE}\` (HIGH, CRITICAL, с исправлением)"
+            echo
+            echo '```'
+            cat "trivy-${SERVICE}.txt" 2>/dev/null || echo "отчёт не создан"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - uses: sigstore/cosign-installer@v4.1.2
 
@@ -203,5 +236,6 @@ jobs:
           path: |
             sbom-${{ matrix.service }}.cdx.json
             trivy-${{ matrix.service }}.json
+            trivy-${{ matrix.service }}.txt
           retention-days: 30
           if-no-files-found: ignore

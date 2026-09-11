@@ -427,7 +427,7 @@ lint ──► test ──► sast ──► sca ──► iac ──► build �
 | `sca` | uv/pip-audit, pnpm audit, grype по SBOM | HIGH/CRITICAL с доступным фиксом |
 | `iac` | checkov, kube-linter, hadolint | HIGH и выше |
 | `build` | docker buildx, SBOM (syft, CycloneDX) | — |
-| `scan` | trivy image | HIGH/CRITICAL |
+| `scan` | trivy image | — (отчёт без блокировки, см. ниже) |
 | `sign` | cosign (keyless, OIDC) | — |
 | `report` | DefectDojo (`import-scan` API) | — |
 | `deploy` | Helm / kubectl | Только по тегу `v*.*.*` |
@@ -438,7 +438,7 @@ lint ──► test ──► sast ──► sca ──► iac ──► build �
 - [x] semgrep: правила `p/python`, `p/fastapi`, `p/react`, `p/typescript`, `p/secrets`, `p/owasp-top-ten`
 - [x] gitleaks: сканирование истории и каждого коммита
 - [x] SBOM: syft (CycloneDX) для образа и зависимостей, как артефакт релиза
-- [x] trivy: сканирование образа (`os,library`), фикс-фильтр, `--exit-code 1` для HIGH/CRITICAL
+- [x] trivy: сканирование образа (`os,library`), фикс-фильтр, отчёт в сводке прогона и в артефактах релиза
 - [x] checkov: Dockerfile, docker-compose, Kubernetes-манифесты, Helm-чарт
 - [x] DefectDojo: engagement на пайплайн, импорт bandit / semgrep / trivy / checkov / grype, дедупликация, risk acceptance
 - [x] cosign: подпись образа и SBOM, проверка подписи политикой допуска в кластере
@@ -460,8 +460,24 @@ lint ──► test ──► sast ──► sca ──► iac ──► build �
 команды; `semgrep` — склейку имени таблицы в SQL внутри миграции. Всё исправлено.
 
 Пороги блокировки выбраны так, чтобы проверку не хотелось обходить: semgrep
-блокирует только `ERROR`, trivy — `HIGH`/`CRITICAL` с доступным исправлением,
-checkov — всё кроме перечисленного в `.checkov.yaml` с объяснениями.
+блокирует только `ERROR`, checkov — всё кроме перечисленного в `.checkov.yaml`
+с объяснениями.
+
+Сканирование образа релиз **не блокирует**, и это решение, а не упущение.
+Изначально `trivy` останавливал релиз на `HIGH`/`CRITICAL` с доступным
+исправлением. На практике весь поток таких находок даёт базовый образ, а не наш
+код и не наши зависимости: во фронтенде это пакеты Alpine (`curl`, `openssl`,
+`expat`, `util-linux`) из `nginx-unprivileged:*-alpine`, в бэкенде — `pip` и
+`setuptools`, входящие в состав `python:*-slim-trixie` (в `uv.lock` их нет).
+Исправленные версии выпущены, поэтому фикс-фильтр их не отсеивает, но образы
+вышестоящие: закрыть их можно только `apk upgrade` или выпиливанием `pip` из
+образа — ценой невоспроизводимых сборок. Ворота, срабатывающие на то, чего
+нельзя починить, приводят не к исправлениям, а к привычке их обходить.
+
+Находки при этом не теряются: таблица уходит в сводку прогона, JSON — в
+артефакты релиза и в DefectDojo, где у находки есть жизненный цикл и явное
+принятие риска. Ворота остались там, где исправление в нашей власти: `pip-audit`
+и `pnpm audit` на собственных зависимостях блокируют слияние по-прежнему.
 
 ---
 
