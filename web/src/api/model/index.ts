@@ -53,6 +53,17 @@ HMAC-SHA256: заголовок `X-Helpdesk-Signature` содержит `sha256=
  * OpenAPI spec version: 2.1.0
  */
 
+export * from './alertIn';
+export * from './alertInAnnotations';
+export * from './alertInGeneratorURL';
+export * from './alertInLabels';
+export * from './alertInStartsAt';
+export * from './alertReportOut';
+export * from './alertStatus';
+export * from './alertmanagerIn';
+export * from './alertmanagerInGroupKey';
+export * from './alertmanagerInStatus';
+export * from './alertmanagerInVersion';
 export * from './auditAction';
 export * from './authorizeOut';
 export * from './callbackIn';
@@ -62,6 +73,10 @@ export * from './categoryInTeamId';
 export * from './categoryOut';
 export * from './categoryOutParentId';
 export * from './categoryOutTeamId';
+export * from './channelKind';
+export * from './channelLinkCodeOut';
+export * from './channelLinkOut';
+export * from './channelLinkOutDisplayName';
 export * from './checkIdentityProvider200';
 export * from './commentCreate';
 export * from './commentOut';
@@ -91,6 +106,7 @@ export * from './livenessOut';
 export * from './loginIn';
 export * from './logoutOut';
 export * from './logoutOutEndSessionUrl';
+export * from './mattermostCommandOut';
 export * from './meOut';
 export * from './notificationChannel';
 export * from './notificationIn';

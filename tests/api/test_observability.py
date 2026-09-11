@@ -130,6 +130,24 @@ def test_masking_survives_recursive_structure() -> None:
     assert mask_sensitive(node) is not None
 
 
+def test_url_logging_libraries_are_quieted() -> None:
+    """Библиотеки, печатающие адрес запроса, не пишут на уровне INFO.
+
+    Маскирование полей здесь бессильно: секрет находится внутри строки
+    сообщения, а не в отдельном поле. У Bot API токен стоит прямо в пути
+    (``/bot<token>/getUpdates``), и ``httpx`` логировал бы его при каждом
+    опросе — примерно раз в полминуты.
+    """
+    import logging  # noqa: PLC0415
+
+    from app.core.logging import configure_logging  # noqa: PLC0415
+
+    configure_logging()
+
+    for name in ("httpx", "httpcore"):
+        assert logging.getLogger(name).getEffectiveLevel() >= logging.WARNING
+
+
 async def test_password_not_leaked_on_failed_login(
     client: AsyncClient, captured_logs: list[dict[str, Any]]
 ) -> None:

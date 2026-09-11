@@ -33,6 +33,7 @@ import { RegisterPage } from '@/features/auth/register-page';
 import { SsoCallbackPage } from '@/features/auth/sso-callback-page';
 import { DashboardPage } from '@/features/dashboard/dashboard-page';
 import { NotificationsPage } from '@/features/notifications/notifications-page';
+import { ProfilePage } from '@/features/profile/profile-page';
 import { TicketDetailPage } from '@/features/tickets/ticket-detail-page';
 import { TicketNewPage } from '@/features/tickets/ticket-new-page';
 import { TicketsPage } from '@/features/tickets/tickets-page';
@@ -173,6 +174,12 @@ const notificationsRoute = createRoute({
   ),
 });
 
+const profileRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: '/profile',
+  component: ProfilePage,
+});
+
 const adminRoute = createRoute({
   getParentRoute: () => appRoute,
   path: '/admin',
@@ -196,6 +203,7 @@ const routeTree = rootRoute.addChildren([
     ticketDetailRoute,
     boardRoute,
     notificationsRoute,
+    profileRoute,
     adminRoute,
   ]),
 ]);

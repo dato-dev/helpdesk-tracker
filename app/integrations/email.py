@@ -16,6 +16,7 @@ from email.message import EmailMessage
 from email.utils import formataddr
 from typing import TYPE_CHECKING
 
+from app.domain.mail import build_message_id
 from app.integrations.base import Delivery, DeliveryError, PermanentDeliveryError
 
 if TYPE_CHECKING:
@@ -38,6 +39,7 @@ class EmailSender:
         self._timeout = settings.SMTP_TIMEOUT_SECONDS
         self._from = settings.SMTP_FROM
         self._from_name = settings.SMTP_FROM_NAME
+        self._domain = settings.mail_domain
 
     async def send(self, delivery: Delivery) -> None:
         """Отправить письмо, не блокируя событийный цикл."""
@@ -58,6 +60,15 @@ class EmailSender:
         # Идентификатор доставки в заголовке: по нему письмо в журнале почтового
         # сервера сопоставляется со строкой очереди.
         message["X-Helpdesk-Delivery"] = str(delivery.delivery_id)
+        # Идентификатор сообщения выводится из номера уведомления: по нему ответ
+        # пользователя связывается с заявкой. Тема для этого не годится — её
+        # правят, переводят и дополняют префиксами (M13).
+        message["Message-ID"] = build_message_id(delivery.delivery_id, self._domain)
+        # Пометки автоматического письма. Без них автоответчик на той стороне
+        # ответит на уведомление, мы ответим на его ответ, и переписка пойдёт по
+        # кругу до исчерпания квоты почтового сервера.
+        message["Auto-Submitted"] = "auto-generated"
+        message["X-Loop"] = self._from
         message.set_content(delivery.body)
         return message
 

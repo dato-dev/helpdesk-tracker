@@ -8,6 +8,7 @@ from app.api.v1 import (
     auth,
     comments,
     events,
+    integrations,
     notifications,
     providers,
     reference,
@@ -137,6 +138,13 @@ _TAGS: list[dict[str, object]] = [
             "каталога с ролями системы. Только для администратора."
         ),
     },
+    {
+        "name": "integrations",
+        "description": (
+            "Приём заявок извне: вебхук Alertmanager и slash-команда Mattermost. "
+            "Каждая проверяет собственный общий секрет, а не токен системы."
+        ),
+    },
     {"name": "users", "description": "Учётные записи и роли. Изменение — администратору."},
     {"name": "service", "description": "Пробы состояния и метрики. Без аутентификации."},
 ]
@@ -171,6 +179,12 @@ app.include_router(auth.router, prefix="/api/v1/auth", tags=["auth"])
 # подтверждается явным списком в tests/api/test_authentication_required.py —
 # незаметно добавить сюда новый открытый маршрут нельзя.
 app.include_router(sso.router, prefix="/api/v1/auth/sso", tags=["auth"])
+
+# Входящие интеграции: у каждой свой общий секрет, который настраивают вместе с
+# ней самой. Наш токен ни Alertmanager, ни Mattermost предъявить не могут — они
+# о нём не знают. Публичность подтверждается явным списком в
+# tests/api/test_authentication_required.py (M13).
+app.include_router(integrations.router, prefix="/api/v1/integrations", tags=["integrations"])
 
 # Каждый роутер монтируется с полным префиксом; путей вида "/tickets/..." внутри
 # роутера, подключённого к "/api/v1", больше нет (ARCH-09).

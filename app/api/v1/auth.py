@@ -19,12 +19,16 @@ from app.core.errors import (
 )
 from app.core.security import TokenError, hash_password, verify_and_update_password
 from app.db.models import User, UserRole
+from app.domain.channels import ChannelKind
 from app.domain.identity import ProviderKind
+from app.repositories import channels as channels_repo
 from app.repositories import identity as identity_repo
 from app.repositories import users as users_repo
 from app.schemas.auth import LoginIn, MeOut, RefreshIn, RegisterIn, TokenOut
 from app.schemas.identity import ExternalIdentityOut, LogoutOut
+from app.schemas.integrations import ChannelLinkCodeOut, ChannelLinkOut
 from app.services import auth as auth_service
+from app.services import channels as channels_service
 from app.services import ldap as ldap_service
 from app.services import rate_limit
 from app.services import sso as sso_service
@@ -291,6 +295,50 @@ async def identities(user: CurrentUserDep, db: DbDep) -> list[ExternalIdentityOu
         )
         for item in await identity_repo.list_for_user(db, user.id)
     ]
+
+
+@router.get(
+    "/channels",
+    response_model=list[ChannelLinkOut],
+    operation_id="listMyChannels",
+    summary="Привязанные чаты",
+)
+async def channels(user: CurrentUserDep, db: DbDep) -> list[ChannelLinkOut]:
+    """Показать, какие чаты привязаны к учётной записи."""
+    return [
+        ChannelLinkOut.model_validate(item)
+        for item in await channels_repo.list_for_user(db, user.id)
+    ]
+
+
+@router.post(
+    "/channels/{channel}/code",
+    response_model=ChannelLinkCodeOut,
+    operation_id="issueChannelCode",
+    summary="Получить код привязки чата",
+)
+async def channel_code(
+    channel: ChannelKind, user: CurrentUserDep, valkey: ValkeyDep
+) -> ChannelLinkCodeOut:
+    """Выдать одноразовый код для привязки чата.
+
+    Код выдаётся здесь, где пользователь уже вошёл, и отправляется боту: это
+    единственный способ связать собеседника в мессенджере с учётной записью —
+    ни адреса почты, ни телефона мессенджер боту не сообщает.
+    """
+    code, ttl = await channels_service.issue_code(valkey, user.id)
+    return ChannelLinkCodeOut(code=code, expires_in=ttl)
+
+
+@router.delete(
+    "/channels/{channel}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    operation_id="unlinkChannel",
+    summary="Отвязать чат",
+)
+async def unlink_channel(channel: ChannelKind, user: CurrentUserDep, db: DbDep) -> None:
+    """Снять привязку: уведомления в этот чат больше не уходят."""
+    await channels_service.unlink(db, channel, user.id)
 
 
 @router.post(

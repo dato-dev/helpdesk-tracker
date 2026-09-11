@@ -34,6 +34,7 @@ from app.services import notifications as notify
 
 if TYPE_CHECKING:
     from datetime import datetime
+    from uuid import UUID
 
     from sqlalchemy.ext.asyncio import AsyncSession
     from valkey.asyncio import Valkey
@@ -73,6 +74,17 @@ async def _recipients(db: AsyncSession, ticket: Ticket) -> tuple[str, ...]:
         for member in await teams_repo.members(db, ticket.team_id)
         if member.user.is_active
     )
+
+
+def _recipient_ids(ticket: Ticket) -> tuple[UUID, ...]:
+    """Кого уведомлять в мессенджере о нарушении срока.
+
+    Только исполнитель: рассылать эскалацию всей команде в чат — верный способ
+    добиться, чтобы её перестали читать. Почтой она уходит шире.
+    """
+    if ticket.assignee_id is None:
+        return ()
+    return (ticket.assignee_id,)
 
 
 def _detect(ticket: Ticket, status: TicketStatusCode, now: datetime) -> list[SlaBreachKind]:
@@ -173,6 +185,7 @@ async def escalate_overdue(db: AsyncSession, valkey: Valkey, *, limit: int = DEF
                 ticket_subject=ticket.subject,
                 actor_id=None,
                 recipients=await _recipients(db, ticket),
+                recipient_ids=_recipient_ids(ticket),
                 data={"kinds": kinds, "assignee_id": str(ticket.assignee_id or "")},
             ),
         )

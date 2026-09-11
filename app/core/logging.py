@@ -44,6 +44,14 @@ _MASK = "***"
 # Логгеры сторонних библиотек, которые дублировали бы наш журнал доступа.
 _MUTED_LOGGERS = ("uvicorn.access",)
 
+# Логгеры, пишущие в сообщение адрес запроса целиком. Маскирование полей их не
+# закрывает: секрет находится внутри строки, а не в отдельном поле. У Bot API
+# токен стоит прямо в пути (``/bot<token>/getUpdates``), и на уровне INFO он
+# уходил бы в журнал при каждом опросе — то есть примерно раз в полминуты.
+# Предупреждения и ошибки от них остаются: они нужны при разборе неполадок и
+# адреса не содержат.
+_URL_LOGGING_LOGGERS = ("httpx", "httpcore")
+
 
 def _is_sensitive(key: str) -> bool:
     """Проверить, относится ли поле к чувствительным."""
@@ -182,3 +190,5 @@ def configure_logging() -> None:
     for name in _MUTED_LOGGERS:
         logging.getLogger(name).handlers = []
         logging.getLogger(name).propagate = False
+    for name in _URL_LOGGING_LOGGERS:
+        logging.getLogger(name).setLevel(logging.WARNING)

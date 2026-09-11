@@ -57,7 +57,7 @@ async def actor_for(db: AsyncSession, user: User) -> CurrentUser:
         full_name=user.full_name,
         roles=frozenset(roles),
         session_id="",
-        token_id="",
+        token_id="",  # nosec B106 — идентификатор токена, а не пароль: сессии здесь нет
         token_expires_at=0.0,
     )
 

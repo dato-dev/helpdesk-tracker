@@ -72,10 +72,15 @@ import type {
 } from '@tanstack/react-query';
 
 import type {
+  AlertReportOut,
+  AlertmanagerIn,
   AuthorizeOut,
   CallbackIn,
   CategoryIn,
   CategoryOut,
+  ChannelKind,
+  ChannelLinkCodeOut,
+  ChannelLinkOut,
   CheckIdentityProvider200,
   CommentCreate,
   CommentOut,
@@ -90,6 +95,7 @@ import type {
   LivenessOut,
   LoginIn,
   LogoutOut,
+  MattermostCommandOut,
   MeOut,
   NotificationIn,
   NotificationOut,
@@ -141,6 +147,256 @@ type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
 
 
 
+/**
+ * Показать, какие чаты привязаны к учётной записи.
+ * @summary Привязанные чаты
+ */
+export const getListMyChannelsUrl = () => {
+
+
+  
+
+  return `/api/v1/auth/channels`
+}
+
+export const listMyChannels = async ( options?: RequestInit): Promise<ChannelLinkOut[]> => {
+  
+  return apiFetch<ChannelLinkOut[]>(getListMyChannelsUrl(),
+  {      
+    ...options,
+    method: 'GET'
+    
+    
+  }
+);}
+
+
+
+
+
+export const getListMyChannelsQueryKey = () => {
+    return [
+    `/api/v1/auth/channels`
+    ] as const;
+    }
+
+    
+export const getListMyChannelsQueryOptions = <TData = Awaited<ReturnType<typeof listMyChannels>>, TError = ProblemDetail>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyChannels>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListMyChannelsQueryKey();
+
+  
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listMyChannels>>> = ({ signal }) => listMyChannels({ signal, ...requestOptions });
+
+      
+
+      
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listMyChannels>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListMyChannelsQueryResult = NonNullable<Awaited<ReturnType<typeof listMyChannels>>>
+export type ListMyChannelsQueryError = ProblemDetail
+
+
+export function useListMyChannels<TData = Awaited<ReturnType<typeof listMyChannels>>, TError = ProblemDetail>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyChannels>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listMyChannels>>,
+          TError,
+          Awaited<ReturnType<typeof listMyChannels>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListMyChannels<TData = Awaited<ReturnType<typeof listMyChannels>>, TError = ProblemDetail>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyChannels>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listMyChannels>>,
+          TError,
+          Awaited<ReturnType<typeof listMyChannels>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListMyChannels<TData = Awaited<ReturnType<typeof listMyChannels>>, TError = ProblemDetail>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyChannels>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Привязанные чаты
+ */
+
+export function useListMyChannels<TData = Awaited<ReturnType<typeof listMyChannels>>, TError = ProblemDetail>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyChannels>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient 
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListMyChannelsQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  query.queryKey = queryOptions.queryKey ;
+
+  return query;
+}
+
+
+
+
+
+/**
+ * Снять привязку: уведомления в этот чат больше не уходят.
+ * @summary Отвязать чат
+ */
+export const getUnlinkChannelUrl = (channel: ChannelKind,) => {
+
+
+  
+
+  return `/api/v1/auth/channels/${channel}`
+}
+
+export const unlinkChannel = async (channel: ChannelKind, options?: RequestInit): Promise<void> => {
+  
+  return apiFetch<void>(getUnlinkChannelUrl(channel),
+  {      
+    ...options,
+    method: 'DELETE'
+    
+    
+  }
+);}
+
+
+
+
+export const getUnlinkChannelMutationOptions = <TError = ProblemDetail,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof unlinkChannel>>, TError,{channel: ChannelKind}, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof unlinkChannel>>, TError,{channel: ChannelKind}, TContext> => {
+
+const mutationKey = ['unlinkChannel'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+      
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof unlinkChannel>>, {channel: ChannelKind}> = (props) => {
+          const {channel} = props ?? {};
+
+          return  unlinkChannel(channel,requestOptions)
+        }
+
+        
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UnlinkChannelMutationResult = NonNullable<Awaited<ReturnType<typeof unlinkChannel>>>
+    
+    export type UnlinkChannelMutationError = ProblemDetail
+
+    /**
+ * @summary Отвязать чат
+ */
+export const useUnlinkChannel = <TError = ProblemDetail,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof unlinkChannel>>, TError,{channel: ChannelKind}, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof unlinkChannel>>,
+        TError,
+        {channel: ChannelKind},
+        TContext
+      > => {
+
+      const mutationOptions = getUnlinkChannelMutationOptions(options);
+
+      return useMutation(mutationOptions, queryClient);
+    }
+    
+/**
+ * Выдать одноразовый код для привязки чата.
+
+Код выдаётся здесь, где пользователь уже вошёл, и отправляется боту: это
+единственный способ связать собеседника в мессенджере с учётной записью —
+ни адреса почты, ни телефона мессенджер боту не сообщает.
+ * @summary Получить код привязки чата
+ */
+export const getIssueChannelCodeUrl = (channel: ChannelKind,) => {
+
+
+  
+
+  return `/api/v1/auth/channels/${channel}/code`
+}
+
+export const issueChannelCode = async (channel: ChannelKind, options?: RequestInit): Promise<ChannelLinkCodeOut> => {
+  
+  return apiFetch<ChannelLinkCodeOut>(getIssueChannelCodeUrl(channel),
+  {      
+    ...options,
+    method: 'POST'
+    
+    
+  }
+);}
+
+
+
+
+export const getIssueChannelCodeMutationOptions = <TError = ProblemDetail,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof issueChannelCode>>, TError,{channel: ChannelKind}, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof issueChannelCode>>, TError,{channel: ChannelKind}, TContext> => {
+
+const mutationKey = ['issueChannelCode'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+      
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof issueChannelCode>>, {channel: ChannelKind}> = (props) => {
+          const {channel} = props ?? {};
+
+          return  issueChannelCode(channel,requestOptions)
+        }
+
+        
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type IssueChannelCodeMutationResult = NonNullable<Awaited<ReturnType<typeof issueChannelCode>>>
+    
+    export type IssueChannelCodeMutationError = ProblemDetail
+
+    /**
+ * @summary Получить код привязки чата
+ */
+export const useIssueChannelCode = <TError = ProblemDetail,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof issueChannelCode>>, TError,{channel: ChannelKind}, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof issueChannelCode>>,
+        TError,
+        {channel: ChannelKind},
+        TContext
+      > => {
+
+      const mutationOptions = getIssueChannelCodeMutationOptions(options);
+
+      return useMutation(mutationOptions, queryClient);
+    }
+    
 /**
  * Показать, с какими внешними каталогами связана учётная запись.
 
@@ -1998,6 +2254,168 @@ export const useSyncIdentityProvider = <TError = ProblemDetail,
       > => {
 
       const mutationOptions = getSyncIdentityProviderMutationOptions(options);
+
+      return useMutation(mutationOptions, queryClient);
+    }
+    
+/**
+ * Завести инциденты по активным алертам и закрыть по разрешённым.
+
+Дедупликация идёт по ``fingerprint``: Alertmanager повторяет сообщение, пока
+алерт активен, и без неё за ночь недоступности накопились бы сотни
+одинаковых заявок.
+
+Ответ 202, а не 201: часть алертов могла оказаться повторами, и «создано»
+было бы неправдой.
+ * @summary Принять алерты Prometheus
+ */
+export const getReceiveAlertmanagerUrl = () => {
+
+
+  
+
+  return `/api/v1/integrations/alertmanager`
+}
+
+export const receiveAlertmanager = async (alertmanagerIn: AlertmanagerIn, options?: RequestInit): Promise<AlertReportOut> => {
+  
+  return apiFetch<AlertReportOut>(getReceiveAlertmanagerUrl(),
+  {      
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(
+      alertmanagerIn,)
+  }
+);}
+
+
+
+
+export const getReceiveAlertmanagerMutationOptions = <TError = ProblemDetail,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof receiveAlertmanager>>, TError,{data: AlertmanagerIn}, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof receiveAlertmanager>>, TError,{data: AlertmanagerIn}, TContext> => {
+
+const mutationKey = ['receiveAlertmanager'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+      
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof receiveAlertmanager>>, {data: AlertmanagerIn}> = (props) => {
+          const {data} = props ?? {};
+
+          return  receiveAlertmanager(data,requestOptions)
+        }
+
+        
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReceiveAlertmanagerMutationResult = NonNullable<Awaited<ReturnType<typeof receiveAlertmanager>>>
+    export type ReceiveAlertmanagerMutationBody = AlertmanagerIn
+    export type ReceiveAlertmanagerMutationError = ProblemDetail
+
+    /**
+ * @summary Принять алерты Prometheus
+ */
+export const useReceiveAlertmanager = <TError = ProblemDetail,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof receiveAlertmanager>>, TError,{data: AlertmanagerIn}, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof receiveAlertmanager>>,
+        TError,
+        {data: AlertmanagerIn},
+        TContext
+      > => {
+
+      const mutationOptions = getReceiveAlertmanagerMutationOptions(options);
+
+      return useMutation(mutationOptions, queryClient);
+    }
+    
+/**
+ * Обработать команду и ответить вызвавшему её.
+
+Тело приходит формой ``application/x-www-form-urlencoded``: так устроены
+slash-команды Mattermost. Разбирается оно стандартной библиотекой, а не
+объявлением ``Form()`` и не ``request.form()``: и то и другое требует пакета
+``python-multipart``. Заводить зависимость с историей отказов в обслуживании
+ради одного эндпоинта, который multipart не принимает вовсе, не стоит —
+``parse_qsl`` решает задачу целиком.
+
+Ответ виден только вызвавшему: сообщение бота в общем канале — шум для
+остальных.
+ * @summary Принять slash-команду Mattermost
+ */
+export const getReceiveMattermostCommandUrl = () => {
+
+
+  
+
+  return `/api/v1/integrations/mattermost/command`
+}
+
+export const receiveMattermostCommand = async ( options?: RequestInit): Promise<MattermostCommandOut> => {
+  
+  return apiFetch<MattermostCommandOut>(getReceiveMattermostCommandUrl(),
+  {      
+    ...options,
+    method: 'POST'
+    
+    
+  }
+);}
+
+
+
+
+export const getReceiveMattermostCommandMutationOptions = <TError = ProblemDetail,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof receiveMattermostCommand>>, TError,void, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof receiveMattermostCommand>>, TError,void, TContext> => {
+
+const mutationKey = ['receiveMattermostCommand'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+      
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof receiveMattermostCommand>>, void> = () => {
+          
+
+          return  receiveMattermostCommand(requestOptions)
+        }
+
+        
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReceiveMattermostCommandMutationResult = NonNullable<Awaited<ReturnType<typeof receiveMattermostCommand>>>
+    
+    export type ReceiveMattermostCommandMutationError = ProblemDetail
+
+    /**
+ * @summary Принять slash-команду Mattermost
+ */
+export const useReceiveMattermostCommand = <TError = ProblemDetail,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof receiveMattermostCommand>>, TError,void, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof receiveMattermostCommand>>,
+        TError,
+        void,
+        TContext
+      > => {
+
+      const mutationOptions = getReceiveMattermostCommandMutationOptions(options);
 
       return useMutation(mutationOptions, queryClient);
     }

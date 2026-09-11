@@ -22,7 +22,11 @@ from loguru import logger
 from app.core.clock import utcnow
 from app.core.config import settings
 from app.db.models import Notification
+from app.domain.channels import ChannelKind
+from app.domain.mail import REPLY_MARKER
 from app.domain.notifications import NotificationChannel
+from app.domain.webhooks import WebhookFormat
+from app.repositories import channels as channels_repo
 from app.repositories import notifications as notifications_repo
 from app.repositories import webhooks as webhooks_repo
 from app.services import queue
@@ -65,6 +69,9 @@ class EventContext:
     # сборке: заявитель, назначивший заявку сам себе, не должен получить два
     # одинаковых письма.
     recipients: tuple[str, ...] = ()
+    # Те же адресаты, но идентификаторами: по ним находятся привязанные чаты.
+    # Адрес для этого не годится — в Telegram его никто не сообщает (M13).
+    recipient_ids: tuple[UUID, ...] = ()
     # Дополнительные поля тела webhook: новый статус, исполнитель, вид
     # нарушенного срока.
     data: dict[str, Any] = field(default_factory=dict)
@@ -73,6 +80,21 @@ class EventContext:
 def ticket_url(ticket_id: int) -> str:
     """Собрать внешнюю ссылку на заявку."""
     return f"{settings.public_base_url}/tickets/{ticket_id}"
+
+
+def collect_recipient_ids(ticket: Ticket, *, exclude: UUID | None) -> tuple[UUID, ...]:
+    """Определить, кого уведомлять, в виде идентификаторов.
+
+    Нужны каналам, которые не знают адреса почты: чат в Telegram привязан к
+    учётной записи, а не к ящику.
+    """
+    found: list[UUID] = []
+    for user in (ticket.requester, ticket.assignee):
+        if user is None or user.id == exclude or not user.is_active:
+            continue
+        if user.id not in found:
+            found.append(user.id)
+    return tuple(found)
 
 
 def collect_recipients(ticket: Ticket, *, exclude: UUID | None) -> tuple[str, ...]:
@@ -103,6 +125,22 @@ def _email_body(context: EventContext) -> str:
     ]
     lines.extend(f"{key}: {value}" for key, value in sorted(context.data.items()))
     lines.extend(["", f"Открыть заявку: {ticket_url(context.ticket_id)}"])
+    # Разделитель, по которому при ответе отрезается цитата. Он наш, а не
+    # почтового клиента, поэтому не зависит ни от языка, ни от версии — и
+    # остаётся самым надёжным признаком (M13).
+    lines.extend(["", REPLY_MARKER])
+    return "\n".join(lines)
+
+
+def _chat_body(context: EventContext, subject: str) -> str:
+    """Составить сообщение для мессенджера.
+
+    Короче письма: в чате длинное сообщение сворачивается, и человек видит
+    первую строку. Поэтому в ней — суть, а подробности остаются в заявке.
+    """
+    lines = [f"{subject}: {context.ticket_subject}"]
+    lines.extend(f"{key}: {value}" for key, value in sorted(context.data.items()) if value)
+    lines.append(ticket_url(context.ticket_id))
     return "\n".join(lines)
 
 
@@ -147,16 +185,38 @@ async def build(db: AsyncSession, context: EventContext) -> list[Notification]:
     ]
 
     body = _webhook_body(context)
+    chat_text = _chat_body(context, subject)
+
+    for endpoint in await webhooks_repo.active_for_event(db, context.event):
+        # Формат подписки решает и канал доставки, и вид тела: у Mattermost он
+        # задан им самим, и подписи там нет — секретом служит сам адрес.
+        mattermost = endpoint.format is WebhookFormat.MATTERMOST
+        items.append(
+            Notification(
+                ticket_id=context.ticket_id,
+                channel=(
+                    NotificationChannel.MATTERMOST if mattermost else NotificationChannel.WEBHOOK
+                ),
+                event_type=context.event,
+                recipient=endpoint.url,
+                webhook_endpoint_id=endpoint.id,
+                payload=chat_text if mattermost else body,
+            )
+        )
+
     items.extend(
         Notification(
             ticket_id=context.ticket_id,
-            channel=NotificationChannel.WEBHOOK,
+            channel=NotificationChannel.TELEGRAM,
             event_type=context.event,
-            recipient=endpoint.url,
-            webhook_endpoint_id=endpoint.id,
-            payload=body,
+            # Получатель здесь — идентификатор чата: адреса почты Telegram не
+            # сообщает, и связь идёт через привязку учётной записи.
+            recipient=link.external_id,
+            payload=chat_text,
         )
-        for endpoint in await webhooks_repo.active_for_event(db, context.event)
+        for link in await channels_repo.links_for_users(
+            db, ChannelKind.TELEGRAM, list(context.recipient_ids)
+        )
     )
     return items
 

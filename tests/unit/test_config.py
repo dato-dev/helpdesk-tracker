@@ -120,3 +120,49 @@ def test_compose_only_variable_accepted(clean_env: pytest.MonkeyPatch) -> None:
     assert settings.POSTGRES_PASSWORD is not None
     # Значение остаётся секретом: в вывод и логи оно не попадает.
     assert "пароль-от-базы" not in repr(settings)
+
+
+# --- Необязательные секреты (M13) --------------------------------------------- #
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["IMAP_PASSWORD", "ALERTMANAGER_TOKEN", "TELEGRAM_BOT_TOKEN", "MATTERMOST_COMMAND_TOKEN"],
+)
+def test_empty_optional_secret_is_unset(clean_env: pytest.MonkeyPatch, name: str) -> None:
+    """Пустое значение в ``.env`` означает «не настроено».
+
+    Без этого получился бы ``SecretStr("")`` — «настроено» с точки зрения кода:
+    воркер поднял бы цикл опроса Telegram с заведомо нерабочим токеном, а
+    приёмник алертов объявил бы себя включённым.
+    """
+    settings = _settings(
+        {"DATABASE_URL": VALID_DB_URL, "JWT_SECRET": VALID_SECRET, name: ""}, clean_env
+    )
+    assert getattr(settings, name) is None
+
+
+def test_blank_bot_token_keeps_telegram_disabled(clean_env: pytest.MonkeyPatch) -> None:
+    """Пробелы вместо токена бота канал не включают."""
+    settings = _settings(
+        {"DATABASE_URL": VALID_DB_URL, "JWT_SECRET": VALID_SECRET, "TELEGRAM_BOT_TOKEN": "   "},
+        clean_env,
+    )
+    assert settings.telegram_enabled is False
+
+
+def test_proxy_credentials_are_not_printed(clean_env: pytest.MonkeyPatch) -> None:
+    """Пароль прокси не виден в представлении настроек.
+
+    Учётные данные прокси стоят прямо в адресе, а настройки попадают и в
+    трассировку, и в отладочный вывод.
+    """
+    proxy = "http://login:s3cret-pass@proxy.example.com:50100"
+    settings = _settings(
+        {"DATABASE_URL": VALID_DB_URL, "JWT_SECRET": VALID_SECRET, "TELEGRAM_PROXY_URL": proxy},
+        clean_env,
+    )
+
+    assert "s3cret-pass" not in repr(settings)
+    assert settings.TELEGRAM_PROXY_URL is not None
+    assert settings.TELEGRAM_PROXY_URL.get_secret_value() == proxy

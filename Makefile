@@ -8,6 +8,10 @@ build-frontend:
 
 build-all: build-backend build-frontend
 
+build-all-macos:
+	docker buildx build --platform linux/arm64 -f Dockerfile -t dato1/helpdesk-tracker-backend:$(VERSION) -t dato1/helpdesk-tracker-backend:latest --push .
+	docker buildx build --platform linux/arm64 -f Dockerfile_frontend -t dato1/helpdesk-tracker-frontend:$(VERSION) -t dato1/helpdesk-tracker-frontend:latest --push .
+
 run-all:
 	docker-compose up -d
 

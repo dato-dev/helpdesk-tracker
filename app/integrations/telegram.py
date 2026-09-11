@@ -55,14 +55,20 @@ class TelegramClient:
 
         self._base = f"{settings.TELEGRAM_API_URL.rstrip('/')}/bot{token.get_secret_value()}"
         self._poll_timeout = settings.TELEGRAM_POLL_TIMEOUT_SECONDS
-        self._client = client or httpx.AsyncClient(
-            # Прокси задаётся здесь и только здесь: подменять переменные
-            # окружения процесса ради одного клиента значило бы увести через
-            # прокси и обращения к своей же базе.
-            proxy=settings.TELEGRAM_PROXY_URL or None,
-            timeout=httpx.Timeout(self._poll_timeout + _TIMEOUT_MARGIN_SECONDS),
-            follow_redirects=False,
-        )
+        proxy = settings.TELEGRAM_PROXY_URL
+        try:
+            self._client = client or httpx.AsyncClient(
+                # Прокси задаётся здесь и только здесь: подменять переменные
+                # окружения процесса ради одного клиента значило бы увести через
+                # прокси и обращения к своей же базе.
+                proxy=proxy.get_secret_value() if proxy else None,
+                timeout=httpx.Timeout(self._poll_timeout + _TIMEOUT_MARGIN_SECONDS),
+                follow_redirects=False,
+            )
+        except (ValueError, httpx.InvalidURL) as exc:
+            # Сообщение исходного исключения содержит разобранный адрес целиком,
+            # а в адресе прокси стоят учётные данные. Наружу уходит только тип.
+            raise TelegramError(f"TELEGRAM_PROXY_URL не разобран: {type(exc).__name__}") from None
 
     async def aclose(self) -> None:
         """Закрыть клиент."""

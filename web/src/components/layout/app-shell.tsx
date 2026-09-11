@@ -13,6 +13,7 @@ import {
   Settings,
   Sun,
   Ticket,
+  UserRound,
 } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -175,6 +176,11 @@ export function AppShell({ children }: { children: ReactNode }) {
                   <span className="block text-xs font-normal">{user?.email}</span>
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />
+                <DropdownMenuItem asChild>
+                  <Link to="/profile">
+                    <UserRound aria-hidden /> {t('nav.profile')}
+                  </Link>
+                </DropdownMenuItem>
                 <DropdownMenuItem
                   onSelect={() => {
                     void signOut();

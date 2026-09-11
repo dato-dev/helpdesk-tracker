@@ -1,6 +1,170 @@
 {
   "components": {
     "schemas": {
+      "AlertIn": {
+        "description": "Один алерт в сообщении Alertmanager.\n\nПоля перечислены не все: из документа берётся только то, что нужно для\nинцидента. Остальное (``receiver``, ``externalURL``, ``groupLabels``)\nприходит и отбрасывается — описывать его значило бы обещать поддержку.",
+        "properties": {
+          "annotations": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Annotations",
+            "type": "object"
+          },
+          "fingerprint": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Fingerprint",
+            "type": "string"
+          },
+          "generatorURL": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Generatorurl"
+          },
+          "labels": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Labels",
+            "type": "object"
+          },
+          "startsAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Startsat"
+          },
+          "status": {
+            "$ref": "#/components/schemas/AlertStatus"
+          }
+        },
+        "required": [
+          "status",
+          "fingerprint"
+        ],
+        "title": "AlertIn",
+        "type": "object"
+      },
+      "AlertReportOut": {
+        "description": "Итог разбора сообщения.\n\nВозвращается Alertmanager'у в теле ответа: он его не читает, но при разборе\nинцидента это первое, что смотрят в журнале прокси.",
+        "properties": {
+          "closed": {
+            "description": "Закрыто по разрешению алерта",
+            "title": "Closed",
+            "type": "integer"
+          },
+          "created": {
+            "description": "Заведено новых инцидентов",
+            "title": "Created",
+            "type": "integer"
+          },
+          "duplicated": {
+            "description": "Повторов, по которым инцидент уже есть",
+            "title": "Duplicated",
+            "type": "integer"
+          },
+          "skipped": {
+            "description": "Пропущено: разрешение неизвестного алерта",
+            "title": "Skipped",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "created",
+          "duplicated",
+          "closed",
+          "skipped"
+        ],
+        "title": "AlertReportOut",
+        "type": "object"
+      },
+      "AlertStatus": {
+        "description": "Состояние алерта в сообщении Alertmanager.",
+        "enum": [
+          "firing",
+          "resolved"
+        ],
+        "title": "AlertStatus",
+        "type": "string"
+      },
+      "AlertmanagerIn": {
+        "description": "Сообщение вебхука Alertmanager (версия 4).",
+        "examples": [
+          {
+            "alerts": [
+              {
+                "annotations": {
+                  "summary": "Фоновый цикл не завершал проход успешно"
+                },
+                "fingerprint": "9f2c1a4b7e0d3856",
+                "labels": {
+                  "alertname": "HelpdeskWorkerStalled",
+                  "loop": "notifications",
+                  "severity": "critical"
+                },
+                "status": "firing"
+              }
+            ],
+            "status": "firing",
+            "version": "4"
+          }
+        ],
+        "properties": {
+          "alerts": {
+            "items": {
+              "$ref": "#/components/schemas/AlertIn"
+            },
+            "title": "Alerts",
+            "type": "array"
+          },
+          "groupKey": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Groupkey"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AlertStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          }
+        },
+        "title": "AlertmanagerIn",
+        "type": "object"
+      },
       "AuditAction": {
         "description": "Категория записи журнала.\n\nОтвечает на вопрос «что произошло», тогда как ``field`` отвечает «что\nименно изменилось». Без категории смена исполнителя и смена приоритета\nотличались бы только именем поля, и построить ленту событий заявки, не зная\nзаранее всех имён колонок, было бы нельзя.",
         "enum": [
@@ -140,6 +304,72 @@
           "id"
         ],
         "title": "CategoryOut",
+        "type": "object"
+      },
+      "ChannelKind": {
+        "description": "Внешняя учётная запись, привязываемая к пользователю системы.\n\nОтделено от ``ProviderKind``: там источники личности, которым мы доверяем\nпроверку пароля, здесь — способы связаться и опознать собеседника. Смешивать\nих нельзя: привязка Telegram не должна давать вход в систему.",
+        "enum": [
+          "telegram",
+          "mattermost"
+        ],
+        "title": "ChannelKind",
+        "type": "string"
+      },
+      "ChannelLinkCodeOut": {
+        "description": "Одноразовый код привязки чата к учётной записи.",
+        "properties": {
+          "code": {
+            "description": "Отправьте боту командой /link",
+            "title": "Code",
+            "type": "string"
+          },
+          "expires_in": {
+            "description": "Срок жизни кода в секундах",
+            "title": "Expires In",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "code",
+          "expires_in"
+        ],
+        "title": "ChannelLinkCodeOut",
+        "type": "object"
+      },
+      "ChannelLinkOut": {
+        "description": "Привязанный внешний собеседник.",
+        "properties": {
+          "channel": {
+            "$ref": "#/components/schemas/ChannelKind"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
+          "external_id": {
+            "title": "External Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "channel",
+          "external_id",
+          "display_name",
+          "created_at"
+        ],
+        "title": "ChannelLinkOut",
         "type": "object"
       },
       "CommentCreate": {
@@ -660,6 +890,25 @@
           }
         },
         "title": "LogoutOut",
+        "type": "object"
+      },
+      "MattermostCommandOut": {
+        "description": "Ответ на slash-команду Mattermost.\n\n``ephemeral`` означает, что сообщение видит только вызвавший команду: ответ\nбота в общем канале — шум для остальных.",
+        "properties": {
+          "response_type": {
+            "default": "ephemeral",
+            "title": "Response Type",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "MattermostCommandOut",
         "type": "object"
       },
       "MeOut": {
@@ -2815,6 +3064,164 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/auth/channels": {
+      "get": {
+        "description": "Показать, какие чаты привязаны к учётной записи.",
+        "operationId": "listMyChannels",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ChannelLinkOut"
+                  },
+                  "title": "Response Listmychannels",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Ошибка запроса (RFC 9457)"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Внутренняя ошибка (RFC 9457)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Привязанные чаты",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/channels/{channel}": {
+      "delete": {
+        "description": "Снять привязку: уведомления в этот чат больше не уходят.",
+        "operationId": "unlinkChannel",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "channel",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ChannelKind"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Ошибка запроса (RFC 9457)"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Внутренняя ошибка (RFC 9457)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Отвязать чат",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/channels/{channel}/code": {
+      "post": {
+        "description": "Выдать одноразовый код для привязки чата.\n\nКод выдаётся здесь, где пользователь уже вошёл, и отправляется боту: это\nединственный способ связать собеседника в мессенджере с учётной записью —\nни адреса почты, ни телефона мессенджер боту не сообщает.",
+        "operationId": "issueChannelCode",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "channel",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ChannelKind"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelLinkCodeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Ошибка запроса (RFC 9457)"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Внутренняя ошибка (RFC 9457)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Получить код привязки чата",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
     "/api/v1/auth/identities": {
       "get": {
         "description": "Показать, с какими внешними каталогами связана учётная запись.\n\nНужно самому пользователю: увидеть, что вход возможен и по паролю, и через\nпровайдера, — и администратору при разборе обращения «не могу войти».",
@@ -4026,6 +4433,118 @@
         "summary": "Синхронизировать каталог",
         "tags": [
           "identity"
+        ]
+      }
+    },
+    "/api/v1/integrations/alertmanager": {
+      "post": {
+        "description": "Завести инциденты по активным алертам и закрыть по разрешённым.\n\nДедупликация идёт по ``fingerprint``: Alertmanager повторяет сообщение, пока\nалерт активен, и без неё за ночь недоступности накопились бы сотни\nодинаковых заявок.\n\nОтвет 202, а не 201: часть алертов могла оказаться повторами, и «создано»\nбыло бы неправдой.",
+        "operationId": "receiveAlertmanager",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlertmanagerIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertReportOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Ошибка запроса (RFC 9457)"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Внутренняя ошибка (RFC 9457)"
+          }
+        },
+        "summary": "Принять алерты Prometheus",
+        "tags": [
+          "integrations"
+        ]
+      }
+    },
+    "/api/v1/integrations/mattermost/command": {
+      "post": {
+        "description": "Обработать команду и ответить вызвавшему её.\n\nТело приходит формой ``application/x-www-form-urlencoded``: так устроены\nslash-команды Mattermost. Разбирается оно стандартной библиотекой, а не\nобъявлением ``Form()`` и не ``request.form()``: и то и другое требует пакета\n``python-multipart``. Заводить зависимость с историей отказов в обслуживании\nради одного эндпоинта, который multipart не принимает вовсе, не стоит —\n``parse_qsl`` решает задачу целиком.\n\nОтвет виден только вызвавшему: сообщение бота в общем канале — шум для\nостальных.",
+        "operationId": "receiveMattermostCommand",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MattermostCommandOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Ошибка запроса (RFC 9457)"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Внутренняя ошибка (RFC 9457)"
+          }
+        },
+        "summary": "Принять slash-команду Mattermost",
+        "tags": [
+          "integrations"
         ]
       }
     },
@@ -6791,6 +7310,10 @@
     {
       "description": "Внешние источники личности: OIDC-провайдеры, сопоставление групп каталога с ролями системы. Только для администратора.",
       "name": "identity"
+    },
+    {
+      "description": "Приём заявок извне: вебхук Alertmanager и slash-команда Mattermost. Каждая проверяет собственный общий секрет, а не токен системы.",
+      "name": "integrations"
     },
     {
       "description": "Учётные записи и роли. Изменение — администратору.",

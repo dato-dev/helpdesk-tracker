@@ -14,9 +14,12 @@ from sqlalchemy import select
 
 from app.db.models import Notification
 from app.domain import webhooks as webhook_domain
+from app.domain.channels import ChannelKind
 from app.domain.events import TicketEvent
 from app.domain.notifications import NotificationChannel, NotificationStatus
+from app.domain.webhooks import WebhookFormat
 from app.repositories import users as users_repo
+from app.services import channels as channels_service
 from app.services import queue
 from tests import factories
 
@@ -229,3 +232,125 @@ async def test_queue_records_start_as_pending(
     assert notification.status is NotificationStatus.QUEUED
     assert notification.attempts == 0
     assert notification.next_attempt_at is None
+
+
+# --- Уведомления в мессенджеры (M13) ------------------------------------------ #
+
+
+async def test_mattermost_subscription_gets_chat_message(
+    client: AsyncClient, seeded_db: AsyncSession, as_user: dict[str, str]
+) -> None:
+    """Подписка в формате Mattermost получает текст, а не подписанный документ.
+
+    Формат тела задан самим Mattermost, и подписи в нём нет: секретом служит
+    адрес входящего вебхука, который он выдаёт.
+    """
+    await factories.create_webhook(
+        seeded_db,
+        url="https://chat.example.com/hooks/abc123",
+        events=[TicketEvent.CREATED],
+        format=WebhookFormat.MATTERMOST,
+    )
+    await seeded_db.commit()
+
+    await _create_ticket(client, as_user)
+
+    assert await _of_channel(seeded_db, NotificationChannel.WEBHOOK) == []
+    messages = await _of_channel(seeded_db, NotificationChannel.MATTERMOST)
+    assert len(messages) == 1
+    assert NEW_TICKET["subject"] in messages[0].payload
+
+
+async def test_chat_message_starts_with_the_point(
+    client: AsyncClient, seeded_db: AsyncSession, as_user: dict[str, str]
+) -> None:
+    """Суть события — в первой строке.
+
+    В чате длинное сообщение сворачивается, и человек видит только её.
+    """
+    await factories.create_webhook(
+        seeded_db, events=[TicketEvent.CREATED], format=WebhookFormat.MATTERMOST
+    )
+    await seeded_db.commit()
+
+    ticket_id = await _create_ticket(client, as_user)
+    text = (await _of_channel(seeded_db, NotificationChannel.MATTERMOST))[0].payload
+
+    first, *rest = text.splitlines()
+    assert NEW_TICKET["subject"] in first
+    assert any(str(ticket_id) in line for line in rest)
+
+
+async def test_linked_chat_receives_notification(
+    client: AsyncClient,
+    seeded_db: AsyncSession,
+    valkey: FakeAsyncValkey,
+    as_user: dict[str, str],
+    as_agent: dict[str, str],
+) -> None:
+    """Уведомление уходит в привязанный чат Telegram.
+
+    Получатель здесь — идентификатор чата: адреса почты Telegram не сообщает, и
+    связь идёт через привязку учётной записи.
+    """
+    requester = await users_repo.get_by_email(seeded_db, "user@example.com")
+    assert requester is not None
+    await channels_service.link(
+        seeded_db,
+        ChannelKind.TELEGRAM,
+        external_id="918273645",
+        user_id=requester.id,
+        display_name="Иван Иванов",
+    )
+
+    ticket_id = await _create_ticket(client, as_user)
+    # Действие агента, а не самого заявителя: о собственных действиях не
+    # уведомляют.
+    response = await client.post(
+        f"/api/v1/tickets/{ticket_id}/comments",
+        json={"body": "Выехал специалист", "is_internal": False},
+        headers=as_agent,
+    )
+    assert response.status_code == 201, response.text
+
+    messages = await _of_channel(seeded_db, NotificationChannel.TELEGRAM)
+    assert [item.recipient for item in messages] == ["918273645"]
+
+
+async def test_unlinked_recipient_gets_no_chat_message(
+    client: AsyncClient, seeded_db: AsyncSession, as_user: dict[str, str], as_agent: dict[str, str]
+) -> None:
+    """Без привязки уведомление в Telegram не ставится.
+
+    Иначе в очереди копились бы заведомо недоставимые строки.
+    """
+    ticket_id = await _create_ticket(client, as_user)
+    await client.post(
+        f"/api/v1/tickets/{ticket_id}/comments",
+        json={"body": "Выехал специалист", "is_internal": False},
+        headers=as_agent,
+    )
+
+    assert await _of_channel(seeded_db, NotificationChannel.TELEGRAM) == []
+
+
+async def test_author_of_action_gets_no_chat_message(
+    client: AsyncClient, seeded_db: AsyncSession, as_user: dict[str, str]
+) -> None:
+    """О собственном действии в чат тоже не пишут.
+
+    Правило то же, что и для писем: такие уведомления приучают не читать все
+    остальные.
+    """
+    requester = await users_repo.get_by_email(seeded_db, "user@example.com")
+    assert requester is not None
+    await channels_service.link(
+        seeded_db,
+        ChannelKind.TELEGRAM,
+        external_id="918273645",
+        user_id=requester.id,
+        display_name=None,
+    )
+
+    await _create_ticket(client, as_user)
+    assert await _of_channel(seeded_db, NotificationChannel.TELEGRAM) == []

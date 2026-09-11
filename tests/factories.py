@@ -40,6 +40,7 @@ from app.domain.identity import ProviderKind
 from app.domain.ldap import TlsMode
 from app.domain.notifications import NotificationChannel
 from app.domain.tickets import TicketStatusCode
+from app.domain.webhooks import WebhookFormat
 
 if TYPE_CHECKING:
     from uuid import UUID
@@ -256,10 +257,15 @@ async def create_webhook(
     secret: str = "wh_test_secret_value_0123456789abcdef",
     events: list[TicketEvent] | None = None,
     is_active: bool = True,
+    format: WebhookFormat = WebhookFormat.GENERIC,  # noqa: A002 — имя поля модели
 ) -> WebhookEndpoint:
     """Создать подписку внешней системы на события."""
     endpoint = WebhookEndpoint(
-        name=name or unique("hook"), url=url, secret=secret, is_active=is_active
+        name=name or unique("hook"),
+        url=url,
+        secret=secret,
+        is_active=is_active,
+        format=format,
     )
     db.add(endpoint)
     await db.flush()

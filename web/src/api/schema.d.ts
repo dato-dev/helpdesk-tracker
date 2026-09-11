@@ -4,6 +4,70 @@
  */
 
 export interface paths {
+    "/api/v1/auth/channels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Привязанные чаты
+         * @description Показать, какие чаты привязаны к учётной записи.
+         */
+        get: operations["listMyChannels"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/channels/{channel}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Отвязать чат
+         * @description Снять привязку: уведомления в этот чат больше не уходят.
+         */
+        delete: operations["unlinkChannel"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/channels/{channel}/code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Получить код привязки чата
+         * @description Выдать одноразовый код для привязки чата.
+         *
+         *     Код выдаётся здесь, где пользователь уже вошёл, и отправляется боту: это
+         *     единственный способ связать собеседника в мессенджере с учётной записью —
+         *     ни адреса почты, ни телефона мессенджер боту не сообщает.
+         */
+        post: operations["issueChannelCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/identities": {
         parameters: {
             query?: never;
@@ -408,6 +472,63 @@ export interface paths {
          *     настраивать вслепую.
          */
         post: operations["syncIdentityProvider"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/alertmanager": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Принять алерты Prometheus
+         * @description Завести инциденты по активным алертам и закрыть по разрешённым.
+         *
+         *     Дедупликация идёт по ``fingerprint``: Alertmanager повторяет сообщение, пока
+         *     алерт активен, и без неё за ночь недоступности накопились бы сотни
+         *     одинаковых заявок.
+         *
+         *     Ответ 202, а не 201: часть алертов могла оказаться повторами, и «создано»
+         *     было бы неправдой.
+         */
+        post: operations["receiveAlertmanager"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/mattermost/command": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Принять slash-команду Mattermost
+         * @description Обработать команду и ответить вызвавшему её.
+         *
+         *     Тело приходит формой ``application/x-www-form-urlencoded``: так устроены
+         *     slash-команды Mattermost. Разбирается оно стандартной библиотекой, а не
+         *     объявлением ``Form()`` и не ``request.form()``: и то и другое требует пакета
+         *     ``python-multipart``. Заводить зависимость с историей отказов в обслуживании
+         *     ради одного эндпоинта, который multipart не принимает вовсе, не стоит —
+         *     ``parse_qsl`` решает задачу целиком.
+         *
+         *     Ответ виден только вызвавшему: сообщение бота в общем канале — шум для
+         *     остальных.
+         */
+        post: operations["receiveMattermostCommand"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1077,6 +1198,97 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /**
+         * AlertIn
+         * @description Один алерт в сообщении Alertmanager.
+         *
+         *     Поля перечислены не все: из документа берётся только то, что нужно для
+         *     инцидента. Остальное (``receiver``, ``externalURL``, ``groupLabels``)
+         *     приходит и отбрасывается — описывать его значило бы обещать поддержку.
+         */
+        AlertIn: {
+            /** Annotations */
+            annotations?: {
+                [key: string]: string;
+            };
+            /** Fingerprint */
+            fingerprint: string;
+            /** Generatorurl */
+            generatorURL?: string | null;
+            /** Labels */
+            labels?: {
+                [key: string]: string;
+            };
+            /** Startsat */
+            startsAt?: string | null;
+            status: components["schemas"]["AlertStatus"];
+        };
+        /**
+         * AlertReportOut
+         * @description Итог разбора сообщения.
+         *
+         *     Возвращается Alertmanager'у в теле ответа: он его не читает, но при разборе
+         *     инцидента это первое, что смотрят в журнале прокси.
+         */
+        AlertReportOut: {
+            /**
+             * Closed
+             * @description Закрыто по разрешению алерта
+             */
+            closed: number;
+            /**
+             * Created
+             * @description Заведено новых инцидентов
+             */
+            created: number;
+            /**
+             * Duplicated
+             * @description Повторов, по которым инцидент уже есть
+             */
+            duplicated: number;
+            /**
+             * Skipped
+             * @description Пропущено: разрешение неизвестного алерта
+             */
+            skipped: number;
+        };
+        /**
+         * AlertStatus
+         * @description Состояние алерта в сообщении Alertmanager.
+         * @enum {string}
+         */
+        AlertStatus: "firing" | "resolved";
+        /**
+         * AlertmanagerIn
+         * @description Сообщение вебхука Alertmanager (версия 4).
+         * @example {
+         *       "alerts": [
+         *         {
+         *           "annotations": {
+         *             "summary": "Фоновый цикл не завершал проход успешно"
+         *           },
+         *           "fingerprint": "9f2c1a4b7e0d3856",
+         *           "labels": {
+         *             "alertname": "HelpdeskWorkerStalled",
+         *             "loop": "notifications",
+         *             "severity": "critical"
+         *           },
+         *           "status": "firing"
+         *         }
+         *       ],
+         *       "status": "firing",
+         *       "version": "4"
+         *     }
+         */
+        AlertmanagerIn: {
+            /** Alerts */
+            alerts?: components["schemas"]["AlertIn"][];
+            /** Groupkey */
+            groupKey?: string | null;
+            status?: components["schemas"]["AlertStatus"] | null;
+            /** Version */
+            version?: string | null;
+        };
+        /**
          * AuditAction
          * @description Категория записи журнала.
          *
@@ -1148,6 +1360,48 @@ export interface components {
              * @description Команда, в очередь которой направляются заявки категории
              */
             team_id?: number | null;
+        };
+        /**
+         * ChannelKind
+         * @description Внешняя учётная запись, привязываемая к пользователю системы.
+         *
+         *     Отделено от ``ProviderKind``: там источники личности, которым мы доверяем
+         *     проверку пароля, здесь — способы связаться и опознать собеседника. Смешивать
+         *     их нельзя: привязка Telegram не должна давать вход в систему.
+         * @enum {string}
+         */
+        ChannelKind: "telegram" | "mattermost";
+        /**
+         * ChannelLinkCodeOut
+         * @description Одноразовый код привязки чата к учётной записи.
+         */
+        ChannelLinkCodeOut: {
+            /**
+             * Code
+             * @description Отправьте боту командой /link
+             */
+            code: string;
+            /**
+             * Expires In
+             * @description Срок жизни кода в секундах
+             */
+            expires_in: number;
+        };
+        /**
+         * ChannelLinkOut
+         * @description Привязанный внешний собеседник.
+         */
+        ChannelLinkOut: {
+            channel: components["schemas"]["ChannelKind"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Display Name */
+            display_name: string | null;
+            /** External Id */
+            external_id: string;
         };
         /**
          * CommentCreate
@@ -1413,6 +1667,22 @@ export interface components {
         LogoutOut: {
             /** End Session Url */
             end_session_url?: string | null;
+        };
+        /**
+         * MattermostCommandOut
+         * @description Ответ на slash-команду Mattermost.
+         *
+         *     ``ephemeral`` означает, что сообщение видит только вызвавший команду: ответ
+         *     бота в общем канале — шум для остальных.
+         */
+        MattermostCommandOut: {
+            /**
+             * Response Type
+             * @default ephemeral
+             */
+            response_type: string;
+            /** Text */
+            text: string;
         };
         /**
          * MeOut
@@ -2419,6 +2689,122 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    listMyChannels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChannelLinkOut"][];
+                };
+            };
+            /** @description Ошибка запроса (RFC 9457) */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Внутренняя ошибка (RFC 9457) */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    unlinkChannel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                channel: components["schemas"]["ChannelKind"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Ошибка запроса (RFC 9457) */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Внутренняя ошибка (RFC 9457) */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    issueChannelCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                channel: components["schemas"]["ChannelKind"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChannelLinkCodeOut"];
+                };
+            };
+            /** @description Ошибка запроса (RFC 9457) */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Внутренняя ошибка (RFC 9457) */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
     listMyIdentities: {
         parameters: {
             query?: never;
@@ -3284,6 +3670,88 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SyncReportOut"];
+                };
+            };
+            /** @description Ошибка запроса (RFC 9457) */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Внутренняя ошибка (RFC 9457) */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    receiveAlertmanager: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlertmanagerIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertReportOut"];
+                };
+            };
+            /** @description Ошибка запроса (RFC 9457) */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Внутренняя ошибка (RFC 9457) */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    receiveMattermostCommand: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MattermostCommandOut"];
                 };
             };
             /** @description Ошибка запроса (RFC 9457) */

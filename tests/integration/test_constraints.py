@@ -14,7 +14,16 @@ import pytest
 from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
 
-from app.db.models import Attachment, Comment, Notification, SLAPolicy, Ticket, TicketHistory
+from app.db.models import (
+    Attachment,
+    ChannelLink,
+    Comment,
+    Notification,
+    SLAPolicy,
+    Ticket,
+    TicketHistory,
+)
+from app.domain.channels import ChannelKind
 from app.domain.notifications import NotificationChannel, NotificationStatus
 from tests import factories
 
@@ -190,6 +199,85 @@ async def test_enum_stored_as_value_not_member_name(pg_session: AsyncSession) ->
     row = (await pg_session.execute(text("SELECT channel, status FROM notifications"))).one()
     assert row[0] == "webhook"
     assert row[1] == "queued"
+
+
+# --- Каналы приёма заявок (M13) --------------------------------------------- #
+
+
+async def test_alert_fingerprint_is_unique(pg_session: AsyncSession) -> None:
+    """Два инцидента по одному алерту база не примет.
+
+    Это и есть дедупликация: проверка «сначала посчитаем, потом вставим» между
+    двумя своими запросами пропустила бы второй экземпляр воркера.
+    """
+    user = await factories.create_user(pg_session)
+    await factories.create_ticket(pg_session, requester_id=user.id, alert_fingerprint="9f2c1a4b")
+    await pg_session.flush()
+
+    with pytest.raises(IntegrityError):
+        await factories.create_ticket(
+            pg_session, requester_id=user.id, alert_fingerprint="9f2c1a4b"
+        )
+
+
+async def test_tickets_without_alert_are_not_constrained(pg_session: AsyncSession) -> None:
+    """Обычные заявки под уникальность не попадают.
+
+    Индекс частичный: иначе вторая заявка с портала столкнулась бы с первой —
+    у обеих ``alert_fingerprint`` пуст.
+    """
+    user = await factories.create_user(pg_session)
+    await factories.create_ticket(pg_session, requester_id=user.id)
+    await factories.create_ticket(pg_session, requester_id=user.id)
+    await pg_session.flush()
+
+
+async def test_one_chat_links_to_one_account(pg_session: AsyncSession) -> None:
+    """Один и тот же собеседник не привязывается дважды.
+
+    Иначе следующее уведомление ушло бы обоим владельцам — или не тому из них.
+    """
+    first = await factories.create_user(pg_session)
+    second = await factories.create_user(pg_session)
+    await pg_session.flush()
+
+    for owner in (first, second):
+        pg_session.add(
+            ChannelLink(channel=ChannelKind.TELEGRAM, external_id="918273645", user_id=owner.id)
+        )
+    with pytest.raises(IntegrityError):
+        await pg_session.flush()
+
+
+async def test_chat_channel_limited_to_known_kinds(pg_session: AsyncSession) -> None:
+    """Канал привязки ограничен перечислением на уровне базы."""
+    user = await factories.create_user(pg_session)
+    await pg_session.flush()
+
+    with pytest.raises(IntegrityError):
+        await pg_session.execute(
+            text(
+                "INSERT INTO channel_links (channel, external_id, user_id) "
+                "VALUES ('голубиная-почта', '1', :user_id)"
+            ),
+            {"user_id": user.id},
+        )
+
+
+async def test_mattermost_is_a_known_notification_channel(pg_session: AsyncSession) -> None:
+    """Канал ``mattermost`` принят CHECK-ограничением.
+
+    Ограничение расширяется миграцией: добавить значение в перечисление Python
+    и забыть про базу — способ уронить воркер на первой же отправке.
+    """
+    pg_session.add(
+        Notification(
+            channel=NotificationChannel.MATTERMOST,
+            payload="текст",
+            status=NotificationStatus.QUEUED,
+        )
+    )
+    await pg_session.flush()
 
 
 # --- Время с зоной (DATA-04) ----------------------------------------------- #

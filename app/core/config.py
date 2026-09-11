@@ -249,8 +249,10 @@ class Settings(BaseSettings):
     TELEGRAM_BOT_TOKEN: SecretStr | None = None
     # Прокси для обращений к Bot API. В России домен api.telegram.org
     # недоступен, и без прокси бот не запустится. Поддерживаются http://,
-    # https:// и socks5:// (в том числе с учётными данными в адресе).
-    TELEGRAM_PROXY_URL: str = ""
+    # https:// и socks5://. Тип — SecretStr, потому что учётные данные прокси
+    # обычно стоят прямо в адресе: обычная строка попала бы в вывод настроек и
+    # в трассировку как есть.
+    TELEGRAM_PROXY_URL: SecretStr | None = None
     # Адрес Bot API. Меняется, когда организация поднимает собственный сервер
     # telegram-bot-api вместо обращения к облаку.
     TELEGRAM_API_URL: str = "https://api.telegram.org"
@@ -281,6 +283,27 @@ class Settings(BaseSettings):
     # Разрешение на http:// для получателей. Тело webhook содержит данные
     # заявки, а подпись HMAC защищает от подделки, но не от чтения.
     WEBHOOK_ALLOW_INSECURE: bool = False
+
+    @field_validator(
+        "IMAP_PASSWORD",
+        "ALERTMANAGER_TOKEN",
+        "TELEGRAM_BOT_TOKEN",
+        "TELEGRAM_PROXY_URL",
+        "MATTERMOST_COMMAND_TOKEN",
+        mode="before",
+    )
+    @classmethod
+    def _empty_means_unset(cls, value: object) -> object:
+        """Считать пустое значение отсутствующим.
+
+        В ``.env`` необязательный секрет остаётся объявленным, но пустым:
+        ``TELEGRAM_BOT_TOKEN=``. Без этой замены получилось бы ``SecretStr("")``
+        — «настроено» с точки зрения кода, и воркер поднимал бы цикл опроса с
+        заведомо нерабочим токеном.
+        """
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
 
     @field_validator("JWT_SECRET")
     @classmethod

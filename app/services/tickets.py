@@ -107,6 +107,7 @@ async def _notify(
             ticket_subject=ticket.subject,
             actor_id=actor_id,
             recipients=notify.collect_recipients(ticket, exclude=actor_id),
+            recipient_ids=notify.collect_recipient_ids(ticket, exclude=actor_id),
             data={key: str(value) for key, value in data.items()},
         ),
     )

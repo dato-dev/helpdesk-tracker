@@ -35,6 +35,11 @@ PUBLIC_ROUTES = {
     ("GET", "/api/v1/auth/sso/providers"),
     ("POST", "/api/v1/auth/sso/{code}/authorize"),
     ("POST", "/api/v1/auth/sso/callback"),
+    # Входящие интеграции проверяют собственный общий секрет: наш токен ни
+    # Alertmanager, ни Mattermost предъявить не могут — они о нём не знают.
+    # Секрет настраивают вместе с самой интеграцией (M13).
+    ("POST", "/api/v1/integrations/alertmanager"),
+    ("POST", "/api/v1/integrations/mattermost/command"),
     # Служебные эндпоинты: пробы опрашивает Kubernetes, метрики — Prometheus,
     # и ни тот, ни другой не умеют предъявлять токен. Доступ к ним
     # ограничивается на уровне сети (NetworkPolicy, M9).

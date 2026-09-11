@@ -512,6 +512,9 @@ class Ticket(Base):
     source: Mapped[TicketSource] = mapped_column(
         _enum_column(TicketSource, "ticket_source", 16),
         default=TicketSource.WEB,
+        # server_default оставлен: вставка из миграции, скрипта или psql не
+        # знает про умолчание приложения, а колонка обязательная.
+        server_default=TicketSource.WEB.value,
         nullable=False,
     )
     # Отпечаток алерта Prometheus. Alertmanager повторяет сообщение, пока алерт
@@ -621,6 +624,9 @@ class Comment(Base):
     source: Mapped[TicketSource] = mapped_column(
         _enum_column(TicketSource, "ticket_source", 16),
         default=TicketSource.WEB,
+        # server_default оставлен: вставка из миграции, скрипта или psql не
+        # знает про умолчание приложения, а колонка обязательная.
+        server_default=TicketSource.WEB.value,
         nullable=False,
     )
     created_at: Mapped[datetime] = _created_at()

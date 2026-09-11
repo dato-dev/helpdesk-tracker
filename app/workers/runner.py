@@ -30,9 +30,11 @@ from app.core.logging import configure_logging
 from app.core.valkey import get_valkey
 from app.db.session import SessionLocal
 from app.integrations.registry import SenderRegistry
+from app.workers import inbox as inbox_worker
 from app.workers import ldap_sync as ldap_worker
 from app.workers import notifications as notifications_worker
 from app.workers import sla as sla_worker
+from app.workers import telegram as telegram_worker
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -98,7 +100,7 @@ async def run_loop(loop: Loop, stop: asyncio.Event) -> None:
     logger.info("Цикл {name} остановлен", name=loop.name)
 
 
-def build_loops(senders: SenderRegistry) -> list[Loop]:
+async def build_loops(senders: SenderRegistry) -> list[Loop]:
     """Собрать расписание фоновых задач."""
     valkey = get_valkey()
     policy = settings.retry_policy
@@ -134,12 +136,38 @@ def build_loops(senders: SenderRegistry) -> list[Loop]:
         # контроллер домена.
         return 0
 
-    return [
+    async def inbox() -> int:
+        async with SessionLocal() as db:
+            report = await inbox_worker.fetch_once(db, valkey)
+        # Ненулевой ответ означает «в ящике ещё письма»: пачка ограничена, и
+        # ждать минуту ради следующей незачем.
+        return report.tickets + report.comments
+
+    loops = [
         Loop("notifications", settings.WORKER_POLL_INTERVAL_SECONDS, dispatch),
         Loop("maintenance", settings.WORKER_MAINTENANCE_INTERVAL_SECONDS, maintenance),
         Loop("sla", settings.WORKER_SLA_INTERVAL_SECONDS, escalation),
         Loop("ldap", settings.LDAP_SYNC_INTERVAL_SECONDS, directory_sync),
     ]
+
+    if settings.inbox_enabled:
+        loops.append(Loop("inbox", settings.INBOX_POLL_INTERVAL_SECONDS, inbox))
+
+    # Бот поднимается только при настроенном токене: опрашивать несуществующий
+    # адрес и писать об этом в журнал каждую секунду — не работа.
+    bot = await telegram_worker.build_client()
+    if bot is not None:
+
+        async def telegram() -> int:
+            async with SessionLocal() as db:
+                return await telegram_worker.poll_once(db, valkey, bot)
+
+        # Интервал нулевой: длинный опрос сам держит запрос открытым столько,
+        # сколько нужно, и собственная пауза поверх него только добавила бы
+        # задержку ответа.
+        loops.append(Loop("telegram", 0.05, telegram))
+
+    return loops
 
 
 def _claim_timeout() -> object:
@@ -178,7 +206,7 @@ async def main() -> None:
     senders = SenderRegistry(settings)
     try:
         async with asyncio.TaskGroup() as group:
-            for loop in build_loops(senders):
+            for loop in await build_loops(senders):
                 group.create_task(run_loop(loop, stop), name=f"worker:{loop.name}")
     finally:
         await senders.aclose()

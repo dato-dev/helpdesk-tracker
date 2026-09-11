@@ -37,6 +37,8 @@ def upgrade() -> None:
     # --- Источник заявки и комментария -------------------------------------- #
     # Существующие записи заведены через портал: другого канала до сих пор не
     # было, и значение по умолчанию верно исторически, а не только формально.
+    # Серверное умолчание остаётся и после заполнения: колонка обязательная, а
+    # вставка из миграции, скрипта или psql про умолчание приложения не знает.
     for table in ("tickets", "comments"):
         op.add_column(
             table, sa.Column("source", sa.String(16), nullable=False, server_default="web")
@@ -44,9 +46,6 @@ def upgrade() -> None:
         op.create_check_constraint(
             f"ticket_source_{table}", table, _in_list("source", TICKET_SOURCES)
         )
-        # Значение по умолчанию задаёт приложение: серверное нужно было только
-        # для заполнения существующих строк.
-        op.alter_column(table, "source", server_default=None)
 
     # --- Дедупликация алертов ------------------------------------------------ #
     op.add_column("tickets", sa.Column("alert_fingerprint", sa.String(64), nullable=True))

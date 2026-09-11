@@ -138,6 +138,26 @@ export const en: Dictionary = {
     created: 'Queued',
     anyStatus: 'Any status',
   },
+  profile: {
+    title: 'Profile',
+    subtitle: 'Your account and linked chats',
+    account: 'Account',
+    name: 'Name',
+    email: 'Email',
+    roles: 'Roles',
+    channels: 'Chats',
+    channelsHint:
+      'A linked chat lets you open tickets from a messenger and receive notifications there. Linking does not grant sign-in.',
+    channel: {
+      telegram: 'Telegram',
+      mattermost: 'Mattermost',
+    },
+    notLinked: 'Not linked',
+    link: 'Link',
+    unlink: 'Unlink',
+    codeHint:
+      'Send the bot “{{command}} CODE”. The code is valid for {{minutes}} min and works once.',
+  },
   identity: {
     intro: 'External identity sources: corporate SSO (OIDC) and LDAP or Active Directory. The provider states who you are; the system decides what you may do.',
     empty: 'No sources configured',
