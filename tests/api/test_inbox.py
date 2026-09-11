@@ -20,7 +20,7 @@ from app.db.models import Comment, InboundEmail, Ticket
 from app.domain.mail import REPLY_MARKER, build_message_id
 from app.integrations.imap import InboundMessage
 from app.repositories import users as users_repo
-from app.services import inbox
+from app.services import inbox, intake
 from tests import factories
 
 if TYPE_CHECKING:
@@ -99,7 +99,7 @@ async def test_letter_without_subject_still_opens_ticket(
 ) -> None:
     """Письмо без темы не отбрасывается: сам факт обращения важнее."""
     assert await inbox.process(seeded_db, valkey, _message(subject="")) is inbox.Outcome.TICKET
-    assert (await _tickets(seeded_db))[0].subject == inbox.intake.FALLBACK_SUBJECT
+    assert (await _tickets(seeded_db))[0].subject == intake.FALLBACK_SUBJECT
 
 
 async def test_creation_can_be_disabled(

@@ -21,6 +21,7 @@ from app.integrations.imap import ImapError, InboundMessage
 from app.integrations.telegram import TelegramClient, TelegramError, Update
 from app.repositories import users as users_repo
 from app.services import channels as channels_service
+from app.services import inbox as inbox_service
 from app.services import telegram as telegram_service
 from app.workers import inbox as inbox_worker
 from app.workers import telegram as telegram_worker
@@ -142,14 +143,14 @@ async def test_broken_mail_does_not_stop_the_rest(
     imap = FakeImap([broken, good])
     _use(monkeypatch, imap)
 
-    original = inbox_worker.service.process
+    original = inbox_service.process
 
     async def failing(db: object, vk: object, message: InboundMessage) -> object:
         if message.uid == "201":
             raise RuntimeError("испорченное письмо")
         return await original(db, vk, message)  # type: ignore[arg-type]
 
-    monkeypatch.setattr(inbox_worker.service, "process", failing)
+    monkeypatch.setattr(inbox_service, "process", failing)
 
     report = await inbox_worker.fetch_once(seeded_db, valkey)
 

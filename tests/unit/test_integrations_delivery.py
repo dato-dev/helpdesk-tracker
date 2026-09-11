@@ -42,8 +42,15 @@ WEBHOOK = Delivery(
 
 
 def _settings(**overrides: Any) -> Settings:
-    """Настройки с обязательными полями и точечными изменениями."""
+    """Настройки с обязательными полями и точечными изменениями.
+
+    ``_env_file=None``: иначе значения подтягиваются из ``.env`` разработчика, и
+    тест начинает зависеть от того, какие каналы у него настроены на машине. В
+    CI файла нет, поэтому расхождение проявлялось бы только локально — то есть
+    там, где его труднее всего объяснить.
+    """
     return Settings(
+        _env_file=None,
         DATABASE_URL=VALID_DB_URL,  # type: ignore[arg-type]
         JWT_SECRET=VALID_SECRET,  # type: ignore[arg-type]
         ENVIRONMENT="ci",

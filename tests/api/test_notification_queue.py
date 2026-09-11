@@ -28,7 +28,8 @@ if TYPE_CHECKING:
     from httpx import AsyncClient
     from sqlalchemy.ext.asyncio import AsyncSession
 
-NEW_TICKET = {"subject": "Сломался сканер", "body": "Не распознаётся системой", "priority_id": 1}
+SUBJECT = "Сломался сканер"
+NEW_TICKET = {"subject": SUBJECT, "body": "Не распознаётся системой", "priority_id": 1}
 
 
 async def _queued(db: AsyncSession) -> list[Notification]:
@@ -258,7 +259,7 @@ async def test_mattermost_subscription_gets_chat_message(
     assert await _of_channel(seeded_db, NotificationChannel.WEBHOOK) == []
     messages = await _of_channel(seeded_db, NotificationChannel.MATTERMOST)
     assert len(messages) == 1
-    assert NEW_TICKET["subject"] in messages[0].payload
+    assert SUBJECT in messages[0].payload
 
 
 async def test_chat_message_starts_with_the_point(
@@ -277,7 +278,7 @@ async def test_chat_message_starts_with_the_point(
     text = (await _of_channel(seeded_db, NotificationChannel.MATTERMOST))[0].payload
 
     first, *rest = text.splitlines()
-    assert NEW_TICKET["subject"] in first
+    assert SUBJECT in first
     assert any(str(ticket_id) in line for line in rest)
 
 

@@ -40,13 +40,17 @@ docker-compose. Из M10 не сделаны вложения (ARCH-07) — он
 
 ### Backend
 
+> Своды проверок собраны в `Makefile`: `make check` — backend целиком без
+> Docker, `make check-all` — всё, что выполняет CI, `make help` — список целей.
+> Ниже — те же команды по отдельности.
+
 | Задача | Команда |
 |---|---|
 | Установить зависимости | `uv sync --all-groups` |
 | Добавить зависимость | `uv add <pkg>` / `uv add --group dev <pkg>` |
 | Запустить локально | `uv run uvicorn app.main:app --reload` |
 | Линт и формат | `uv run ruff check --fix . && uv run ruff format .` |
-| Типы | `uv run mypy app` |
+| Типы | `uv run mypy app tests` (как в pre-commit и CI) |
 | Тесты (все) | `uv run pytest` |
 | Быстрые, без Docker | `uv run pytest -m 'not integration'` |
 | Только интеграционные | `uv run pytest -m integration` |

@@ -36,8 +36,13 @@ def _b64(value: dict[str, Any]) -> str:
 
 
 def _settings(**overrides: Any) -> Settings:
-    """Настройки с обязательными полями и точечными изменениями."""
+    """Настройки с обязательными полями и точечными изменениями.
+
+    ``_env_file=None``: иначе значения подтягиваются из ``.env`` разработчика, и
+    результат зависит от того, что настроено у него на машине.
+    """
     return Settings(
+        _env_file=None,
         DATABASE_URL=VALID_DB_URL,  # type: ignore[arg-type]
         JWT_SECRET=VALID_SECRET,  # type: ignore[arg-type]
         ENVIRONMENT="ci",
