@@ -2,6 +2,8 @@
 
 import { Link } from '@tanstack/react-router';
 import {
+  BarChart3,
+  BookOpen,
   Columns3,
   Gauge,
   Languages,
@@ -40,7 +42,14 @@ import type { ReactNode } from 'react';
 
 interface NavItem {
   to: string;
-  labelKey: 'dashboard' | 'tickets' | 'board' | 'notifications' | 'admin';
+  labelKey:
+    | 'dashboard'
+    | 'tickets'
+    | 'knowledge'
+    | 'board'
+    | 'analytics'
+    | 'notifications'
+    | 'admin';
   icon: typeof Ticket;
   /** Кому пункт показывается. Доступ всё равно проверяет сервер (FE-05). */
   visibility: 'all' | 'staff' | 'admin';
@@ -49,7 +58,10 @@ interface NavItem {
 const NAV_ITEMS: readonly NavItem[] = [
   { to: '/', labelKey: 'dashboard', icon: Gauge, visibility: 'all' },
   { to: '/tickets', labelKey: 'tickets', icon: Ticket, visibility: 'all' },
+  // База знаний доступна всем: ответ должен находиться до создания заявки.
+  { to: '/knowledge', labelKey: 'knowledge', icon: BookOpen, visibility: 'all' },
   { to: '/board', labelKey: 'board', icon: Columns3, visibility: 'staff' },
+  { to: '/analytics', labelKey: 'analytics', icon: BarChart3, visibility: 'staff' },
   { to: '/notifications', labelKey: 'notifications', icon: LifeBuoy, visibility: 'staff' },
   { to: '/admin', labelKey: 'admin', icon: Settings, visibility: 'admin' },
 ];

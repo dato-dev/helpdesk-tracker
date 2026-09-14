@@ -138,7 +138,9 @@ services:
       # Порт слушает только петлевой интерфейс: раньше база была доступна из
       # сети с паролем helpdesk/helpdesk (SEC-13).
       - 127.0.0.1:5432:5432
-    image: postgres:16
+    # pgvector, а не обычный postgres: расширения `vector` в стандартном
+    # образе нет, а без него не поднимется миграция M14 (ADR-0013).
+    image: pgvector/pgvector:pg16
     volumes:
       - db_data:/var/lib/postgresql/data
     healthcheck:
@@ -146,6 +148,61 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+  # --- Стенд Jira (M12) ------------------------------------------------------ #
+  # Под профилем: `docker compose --profile jira up -d`. Без профиля не
+  # поднимается вовсе — Jira просит 2–4 ГБ памяти и несколько минут на старт,
+  # и держать её включённой ради обычной разработки незачем.
+  #
+  # Мастер установки проходится один раз в браузере (нужен ключ evaluation с
+  # my.atlassian.com) — автоматизировать его нечем. Дальше состояние живёт в
+  # томе, и перезапуск проходит мимо мастера.
+  #
+  # В CI это не поднимается намеренно: 30-дневная лицензия сломала бы сборку
+  # ровно через месяц, и виноватым выглядел бы код. Проверки нашего разбора
+  # живут в tests/unit/test_jira_tracker.py и стенда не требуют.
+  jira:
+    profiles: ["jira"]
+    container_name: jira-helpdesk
+    image: atlassian/jira-software:10
+    depends_on:
+      jira-postgres:
+        condition: service_healthy
+    ports:
+      - 127.0.0.1:8080:8080
+    environment:
+      - ATL_JDBC_URL=jdbc:postgresql://jira-postgres:5432/jira
+      - ATL_JDBC_USER=jira
+      - ATL_JDBC_PASSWORD=${JIRA_DB_PASSWORD:-jira}
+      - ATL_DB_DRIVER=org.postgresql.Driver
+      - ATL_DB_TYPE=postgres72
+      # Память задана явно: умолчание образа рассчитано на сервер, а рядом с
+      # остальным стеком Jira иначе вытесняет всё прочее.
+      - JVM_MINIMUM_MEMORY=1024m
+      - JVM_MAXIMUM_MEMORY=2048m
+    volumes:
+      - jira_data:/var/atlassian/application-data/jira
+    restart: unless-stopped
+
+  jira-postgres:
+    profiles: ["jira"]
+    container_name: pg-jira
+    image: postgres:16
+    environment:
+      - POSTGRES_DB=jira
+      - POSTGRES_USER=jira
+      - POSTGRES_PASSWORD=${JIRA_DB_PASSWORD:-jira}
+      # Jira требует именно такую сортировку и отказывается стартовать иначе.
+      - POSTGRES_INITDB_ARGS=--encoding=UTF8 --lc-collate=C --lc-ctype=C
+    volumes:
+      - jira_db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U jira -d jira"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
 volumes:
   db_data:
   valkey_data:
+  jira_data:
+  jira_db_data:

@@ -218,7 +218,7 @@ async def test_queued_ids_reach_valkey(
 
     await _create_ticket(client, as_user)
     stored = [item.id for item in await _queued(seeded_db)]
-    assert await queue.pop_ready(valkey, 10) == stored
+    assert await queue.NOTIFICATIONS.pop_ready(valkey, 10) == stored
 
 
 async def test_queue_records_start_as_pending(

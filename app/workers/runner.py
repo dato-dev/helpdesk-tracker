@@ -30,11 +30,15 @@ from app.core.logging import configure_logging
 from app.core.valkey import get_valkey
 from app.db.session import SessionLocal
 from app.integrations.registry import SenderRegistry
+from app.integrations.trackers.registry import SupportedTrackers
+from app.workers import automation as automation_worker
+from app.workers import embeddings as embeddings_worker
 from app.workers import inbox as inbox_worker
 from app.workers import ldap_sync as ldap_worker
 from app.workers import notifications as notifications_worker
 from app.workers import sla as sla_worker
 from app.workers import telegram as telegram_worker
+from app.workers import trackers as trackers_worker
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -124,6 +128,12 @@ async def build_loops(senders: SenderRegistry) -> list[Loop]:
         # доставку, ради которой возвращает уведомления в очередь.
         return 0
 
+    async def automation() -> int:
+        async with SessionLocal() as db:
+            return await automation_worker.run_once(
+                db, valkey, batch_size=settings.AUTOMATION_BATCH_SIZE
+            )
+
     async def escalation() -> int:
         async with SessionLocal() as db:
             return await sla_worker.escalate(db, valkey, batch_size=settings.NOTIFY_BATCH_SIZE)
@@ -143,12 +153,38 @@ async def build_loops(senders: SenderRegistry) -> list[Loop]:
         # ждать минуту ради следующей незачем.
         return report.tickets + report.comments
 
+    trackers = SupportedTrackers(settings)
+
+    async def tracker_operations() -> int:
+        async with SessionLocal() as db:
+            handled = await trackers_worker.run_batch(
+                db, valkey, trackers, policy=policy, batch_size=settings.TRACKER_BATCH_SIZE
+            )
+            handled += await trackers_worker.maintain(
+                db, valkey, batch_size=settings.TRACKER_BATCH_SIZE
+            )
+        return handled
+
     loops = [
         Loop("notifications", settings.WORKER_POLL_INTERVAL_SECONDS, dispatch),
         Loop("maintenance", settings.WORKER_MAINTENANCE_INTERVAL_SECONDS, maintenance),
         Loop("sla", settings.WORKER_SLA_INTERVAL_SECONDS, escalation),
+        # Рядом с контролем сроков и с тем же интервалом: оба цикла ищут
+        # заявки, до которых никто не дотронулся.
+        Loop("automation", settings.AUTOMATION_INTERVAL_SECONDS, automation),
         Loop("ldap", settings.LDAP_SYNC_INTERVAL_SECONDS, directory_sync),
+        Loop("trackers", settings.TRACKER_POLL_INTERVAL_SECONDS, tracker_operations),
     ]
+
+    # Векторы считаются только при настроенном поставщике: цикл, каждый проход
+    # упирающийся в «не настроено», — не работа, а шум в журнале.
+    if settings.embeddings_enabled:
+
+        async def embeddings() -> int:
+            async with SessionLocal() as db:
+                return await embeddings_worker.embed_once(db, valkey)
+
+        loops.append(Loop("embeddings", settings.EMBEDDING_POLL_INTERVAL_SECONDS, embeddings))
 
     if settings.inbox_enabled:
         loops.append(Loop("inbox", settings.INBOX_POLL_INTERVAL_SECONDS, inbox))

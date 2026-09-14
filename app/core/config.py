@@ -23,7 +23,8 @@ from pydantic import (
 )
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
-from app.domain.notifications import RetryPolicy
+from app.domain.assistant import LlmProvider
+from app.domain.retry import RetryPolicy
 
 Environment = Literal["local", "ci", "staging", "production"]
 
@@ -260,6 +261,98 @@ class Settings(BaseSettings):
     # обновление; значение должно быть меньше таймаута прокси.
     TELEGRAM_POLL_TIMEOUT_SECONDS: int = Field(default=25, ge=1, le=60)
 
+    # --- Векторный поиск и подсказки (M14) ------------------------------------ #
+    # Адрес поставщика эмбеддингов, совместимого с OpenAI (`/v1/embeddings`).
+    # Пустой выключает векторный поиск целиком: полнотекстовый продолжает
+    # работать, и подсказки продолжают появляться.
+    #
+    # Годится и облачный поставщик, и локально поднятая Ollama или LocalAI —
+    # тем самым выполняется требование «возможность работать полностью
+    # локально», не таща в образ модель.
+    EMBEDDING_BASE_URL: str = ""
+    EMBEDDING_MODEL: str = "bge-m3"
+    EMBEDDING_API_KEY: SecretStr | None = None
+    # Размерность обязана совпадать с колонкой `vector(N)` в схеме. Расхождение
+    # обнаруживается при первом же обращении и выключает векторный поиск, а не
+    # пишет в базу мусор.
+    EMBEDDING_DIMENSIONS: int = Field(default=1024, ge=64, le=4096)
+    EMBEDDING_TIMEOUT_SECONDS: float = Field(default=30.0, ge=1.0, le=300.0)
+    # Сколько текстов отправлять одним запросом и сколько записей обрабатывать
+    # за проход воркера.
+    EMBEDDING_BATCH_SIZE: int = Field(default=16, ge=1, le=128)
+    EMBEDDING_POLL_INTERVAL_SECONDS: float = Field(default=30.0, ge=1.0, le=3600.0)
+    # Отправлять ли текст во внешнюю модель без обезличивания. Выключено:
+    # включать имеет смысл только для модели, поднятой в своём контуре.
+    EMBEDDING_SKIP_REDACTION: bool = False
+
+    # --- Автотриаж и дубликаты (M14) ------------------------------------------ #
+    # Сколько закрытых заявок опрашивать при классификации. Пять — компромисс:
+    # при трёх одна неверно размеченная заявка решает исход, при пятнадцати в
+    # голосование попадают заявки, похожие только отдалённо.
+    TRIAGE_NEIGHBOURS: int = Field(default=5, ge=3, le=50)
+    # Порог уверенности, ниже которого решение принимает человек. 0.6 означает
+    # «за победителя больше половины голосов с заметным перевесом».
+    TRIAGE_CONFIDENCE_THRESHOLD: float = Field(default=0.6, ge=0.0, le=1.0)
+    # Косинусное расстояние, дальше которого сосед не голосует. Поиск по k
+    # ближайшим всегда возвращает k штук, как бы далеко они ни были: без порога
+    # на пустеющем архиве голосовали бы случайные заявки.
+    TRIAGE_MAX_DISTANCE: float = Field(default=0.45, ge=0.0, le=2.0)
+    # Применять ли предложение автоматически. Выключение оставляет подсказку
+    # сотруднику, но не трогает саму заявку.
+    TRIAGE_AUTO_APPLY: bool = True
+    # Насколько близкой обязана быть заявка, чтобы считаться возможным дублем.
+    # Строже порога триажа: «похоже по теме» и «то же самое» — разные вещи.
+    DUPLICATE_MAX_DISTANCE: float = Field(default=0.25, ge=0.0, le=2.0)
+    DUPLICATE_LIMIT: int = Field(default=5, ge=1, le=20)
+
+    # --- Правила автоматизации (M15) ------------------------------------------ #
+    # Как часто искать заявки, подходящие под правила по времени, и сколько
+    # проверять за проход. Минута — как у контроля сроков: правила по времени
+    # измеряются десятками минут, и более частый проход ничего не уточняет.
+    AUTOMATION_INTERVAL_SECONDS: float = Field(default=60.0, ge=5.0, le=3600.0)
+    AUTOMATION_BATCH_SIZE: int = Field(default=200, ge=1, le=1000)
+
+    # --- Генеративная помощь сотруднику (M14) --------------------------------- #
+    # Поставщик генеративной модели: `anthropic` (Messages API) либо `openai`
+    # (совместимый /v1/chat/completions — его понимают и Ollama, и LocalAI, и
+    # vLLM). Пустой выключает черновики и сводки целиком; остальное работает.
+    #
+    # Отдельно от EMBEDDING_*: у генерации другая цена, другой объём
+    # отправляемых данных и другое последствие отказа (см. ADR-0015).
+    LLM_PROVIDER: Literal["", "anthropic", "openai"] = ""
+    # Адрес поставщика. Для anthropic пустой означает облако Anthropic; для
+    # openai обязателен — им и задаётся локальный контур:
+    #   LLM_PROVIDER=openai
+    #   LLM_BASE_URL=http://ollama:11434
+    LLM_BASE_URL: str = ""
+    LLM_API_KEY: SecretStr | None = None
+    LLM_MODEL: str = "claude-sonnet-5"
+    # Прокси для обращений к модели. В России домен api.anthropic.com
+    # недоступен. Тип — SecretStr: учётные данные прокси обычно стоят прямо в
+    # адресе, и обычная строка попала бы в вывод настроек и в трассировку.
+    LLM_PROXY_URL: SecretStr | None = None
+    # Предел длины ответа. Черновик ответа и сводка — это абзацы, а не
+    # страницы; платят при этом за каждый токен.
+    LLM_MAX_TOKENS: int = Field(default=1000, ge=64, le=8192)
+    # Генерация идёт дольше эмбеддинга: ответ пишется по токену.
+    LLM_TIMEOUT_SECONDS: float = Field(default=60.0, ge=1.0, le=300.0)
+    # Отправлять ли текст без обезличивания. Имеет смысл только для модели,
+    # поднятой в своём контуре.
+    LLM_SKIP_REDACTION: bool = False
+    # Сколько обращений к модели разрешено одному сотруднику в окне. Генерация
+    # платная, и без ограничения одна зажатая кнопка стоит организации счёта.
+    LLM_RATE_LIMIT: int = Field(default=20, ge=1, le=1000)
+    LLM_RATE_WINDOW_SECONDS: int = Field(default=3600, ge=60, le=86_400)
+
+    # --- Трекеры задач (M12) -------------------------------------------------- #
+    # Учётная запись, от имени которой действия трекера попадают в журнал
+    # заявки. Заводится сама при первом событии и пароля не имеет.
+    TRACKER_ACTOR_EMAIL: str = "trackers@helpdesk.local"
+    # Сколько операций забирать за один проход воркера и как часто ходить.
+    TRACKER_POLL_INTERVAL_SECONDS: float = Field(default=2.0, ge=0.1, le=60.0)
+    TRACKER_BATCH_SIZE: int = Field(default=10, ge=1, le=100)
+    TRACKER_HTTP_TIMEOUT_SECONDS: float = Field(default=15.0, ge=1.0, le=120.0)
+
     # --- Mattermost (M13) ---------------------------------------------------- #
     # Токен slash-команды, который выдаёт Mattermost при её создании. Пустой
     # выключает приёмник.
@@ -290,6 +383,9 @@ class Settings(BaseSettings):
         "TELEGRAM_BOT_TOKEN",
         "TELEGRAM_PROXY_URL",
         "MATTERMOST_COMMAND_TOKEN",
+        "EMBEDDING_API_KEY",
+        "LLM_API_KEY",
+        "LLM_PROXY_URL",
         mode="before",
     )
     @classmethod
@@ -381,6 +477,36 @@ class Settings(BaseSettings):
     def inbox_enabled(self) -> bool:
         """Настроен ли приём заявок по почте."""
         return bool(self.IMAP_HOST and self.IMAP_USERNAME)
+
+    @property
+    def embeddings_enabled(self) -> bool:
+        """Настроен ли поставщик эмбеддингов."""
+        return bool(self.EMBEDDING_BASE_URL)
+
+    @property
+    def llm_provider(self) -> LlmProvider | None:
+        """Выбранный поставщик генеративной модели.
+
+        ``None`` означает «не настроен». Опечатка сюда не дойдёт: список
+        значений закреплён типом, и приложение падает на старте — молча
+        выключенная функция выглядела бы для администратора так же, как
+        работающая.
+        """
+        return LlmProvider(self.LLM_PROVIDER) if self.LLM_PROVIDER else None
+
+    @property
+    def llm_enabled(self) -> bool:
+        """Настроена ли генеративная помощь.
+
+        Локальному поставщику ключ не нужен, облачному — обязателен: без него
+        кнопка появилась бы, а ответ приходил бы отказом в доступе.
+        """
+        provider = self.llm_provider
+        if provider is None:
+            return False
+        if provider is LlmProvider.ANTHROPIC:
+            return self.LLM_API_KEY is not None
+        return bool(self.LLM_BASE_URL)
 
     @property
     def telegram_enabled(self) -> bool:

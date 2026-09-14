@@ -7,7 +7,7 @@ DATA-09 проверяются только здесь, на настоящем 
 
 from __future__ import annotations
 
-from datetime import UTC
+from datetime import UTC, date, time
 from typing import TYPE_CHECKING
 
 import pytest
@@ -16,15 +16,20 @@ from sqlalchemy.exc import IntegrityError
 
 from app.db.models import (
     Attachment,
+    BusinessCalendar,
+    CalendarHoliday,
+    CalendarWorkday,
     ChannelLink,
     Comment,
     Notification,
     SLAPolicy,
     Ticket,
     TicketHistory,
+    TrackerOperation,
 )
 from app.domain.channels import ChannelKind
 from app.domain.notifications import NotificationChannel, NotificationStatus
+from app.domain.trackers import OperationKind
 from tests import factories
 
 if TYPE_CHECKING:
@@ -280,6 +285,85 @@ async def test_mattermost_is_a_known_notification_channel(pg_session: AsyncSessi
     await pg_session.flush()
 
 
+# --- Связи с трекерами задач (M12) ------------------------------------------- #
+
+
+async def test_one_issue_links_to_one_ticket(pg_session: AsyncSession) -> None:
+    """Одна задача трекера — одна связь.
+
+    Повторный вебхук о той же задаче не должен заводить вторую строку: дальше
+    по ней шли бы два комментария в две заявки.
+    """
+    user = await factories.create_user(pg_session)
+    first = await factories.create_ticket(pg_session, requester_id=user.id)
+    second = await factories.create_ticket(pg_session, requester_id=user.id)
+    tracker = await factories.create_tracker(pg_session)
+    await pg_session.flush()
+
+    await factories.create_link(
+        pg_session, ticket_id=first.id, connection_id=tracker.id, external_id="17"
+    )
+    await pg_session.flush()
+
+    # Фабрика сама делает flush, поэтому нарушение всплывает на ней.
+    with pytest.raises(IntegrityError):
+        await factories.create_link(
+            pg_session, ticket_id=second.id, connection_id=tracker.id, external_id="17"
+        )
+
+
+async def test_links_without_issue_are_not_constrained(pg_session: AsyncSession) -> None:
+    """Связи без идентификатора задачи под уникальность не попадают.
+
+    Индекс частичный намеренно: связь заводится до обращения к трекеру, и
+    сравнивать между собой ещё не созданные задачи не с чем.
+    """
+    user = await factories.create_user(pg_session)
+    ticket = await factories.create_ticket(pg_session, requester_id=user.id)
+    tracker = await factories.create_tracker(pg_session)
+    await pg_session.flush()
+
+    for _ in range(2):
+        await factories.create_link(
+            pg_session, ticket_id=ticket.id, connection_id=tracker.id, external_id=None
+        )
+    await pg_session.flush()
+
+
+async def test_operations_die_with_their_link(pg_session: AsyncSession) -> None:
+    """Удаление связи уносит её операции.
+
+    Операция без связи бессмысленна: выполнять её некуда, и оставлять в очереди
+    значило бы копить работу, которую никто никогда не заберёт.
+    """
+    user = await factories.create_user(pg_session)
+    ticket = await factories.create_ticket(pg_session, requester_id=user.id)
+    tracker = await factories.create_tracker(pg_session)
+    await pg_session.flush()
+    link = await factories.create_link(pg_session, ticket_id=ticket.id, connection_id=tracker.id)
+    await pg_session.flush()
+
+    pg_session.add(TrackerOperation(link_id=link.id, kind=OperationKind.ADD_COMMENT, payload="{}"))
+    await pg_session.flush()
+
+    await pg_session.delete(link)
+    await pg_session.flush()
+
+    rows = await pg_session.execute(select(TrackerOperation))
+    assert list(rows.scalars().all()) == []
+
+
+async def test_unknown_tracker_kind_rejected(pg_session: AsyncSession) -> None:
+    """Вид трекера ограничен перечислением на уровне базы."""
+    with pytest.raises(IntegrityError):
+        await pg_session.execute(
+            text(
+                "INSERT INTO tracker_connections (code, name, kind, base_url, project) "
+                "VALUES ('x', 'X', 'голубиная-почта', 'https://x', 'a/b')"
+            )
+        )
+
+
 # --- Время с зоной (DATA-04) ----------------------------------------------- #
 
 
@@ -318,3 +402,93 @@ async def test_server_default_fills_created_at(pg_session: AsyncSession) -> None
     )
     assert created is not None
     assert created.tzinfo is not None
+
+
+# --- Рабочий календарь (M15) ------------------------------------------------ #
+
+
+async def test_calendar_in_use_cannot_be_deleted(pg_session: AsyncSession) -> None:
+    """Календарь, на который ссылается политика SLA, удалить нельзя.
+
+    Иначе её сроки молча вернулись бы к круглосуточному отсчёту, и никто бы
+    этого не заметил до первого разбора нарушений.
+    """
+    calendar = BusinessCalendar(name=factories.unique("Календарь"), timezone="Europe/Moscow")
+    pg_session.add(calendar)
+    await pg_session.flush()
+    pg_session.add(
+        SLAPolicy(
+            name=factories.unique("Политика"),
+            first_response_mins=60,
+            resolution_mins=480,
+            calendar_id=calendar.id,
+        )
+    )
+    await pg_session.flush()
+
+    with pytest.raises(IntegrityError):
+        await pg_session.execute(
+            text("DELETE FROM business_calendars WHERE id = :id"), {"id": calendar.id}
+        )
+
+
+async def test_schedule_dies_with_its_calendar(pg_session: AsyncSession) -> None:
+    """Расписание и исключения уходят вместе с календарём.
+
+    Строки расписания без календаря не значат ничего: CASCADE здесь не
+    удобство, а отсутствие мусора.
+    """
+    calendar = BusinessCalendar(name=factories.unique("Календарь"), timezone="Europe/Moscow")
+    calendar.workdays.append(CalendarWorkday(weekday=0, starts_at=time(9), ends_at=time(18)))
+    calendar.holidays.append(
+        CalendarHoliday(day=date(2026, 1, 1), name="Новый год", is_working=False)
+    )
+    pg_session.add(calendar)
+    await pg_session.flush()
+
+    await pg_session.execute(
+        text("DELETE FROM business_calendars WHERE id = :id"), {"id": calendar.id}
+    )
+
+    left = await pg_session.scalar(
+        text("SELECT count(*) FROM calendar_workdays WHERE calendar_id = :id"),
+        {"id": calendar.id},
+    )
+    assert left == 0
+
+
+async def test_one_exception_per_day(pg_session: AsyncSession) -> None:
+    """Две записи на одну дату невозможны.
+
+    Два противоречащих правила на один день неразрешимы, и выбирать между ними
+    было бы гаданием.
+    """
+    calendar = BusinessCalendar(name=factories.unique("Календарь"), timezone="Europe/Moscow")
+    pg_session.add(calendar)
+    await pg_session.flush()
+    pg_session.add(CalendarHoliday(calendar_id=calendar.id, day=date(2026, 1, 1), name="Первая"))
+    await pg_session.flush()
+
+    pg_session.add(CalendarHoliday(calendar_id=calendar.id, day=date(2026, 1, 1), name="Вторая"))
+    with pytest.raises(IntegrityError):
+        await pg_session.flush()
+
+
+async def test_reversed_interval_is_rejected_by_the_database(pg_session: AsyncSession) -> None:
+    """Интервал, кончающийся раньше начала, не вставляется.
+
+    Проверка приложения его уже отвергает; CHECK нужен для вставок в обход —
+    из миграции, скрипта или psql.
+    """
+    calendar = BusinessCalendar(name=factories.unique("Календарь"), timezone="Europe/Moscow")
+    pg_session.add(calendar)
+    await pg_session.flush()
+
+    with pytest.raises(IntegrityError):
+        await pg_session.execute(
+            text(
+                "INSERT INTO calendar_workdays (calendar_id, weekday, starts_at, ends_at) "
+                "VALUES (:id, 0, '18:00', '09:00')"
+            ),
+            {"id": calendar.id},
+        )

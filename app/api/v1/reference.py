@@ -12,6 +12,7 @@ from app.core.deps import AdminDep, CurrentUserDep, DbDep, ValkeyDep
 from app.core.errors import ConflictError, NotFoundError, RuleViolationError
 from app.db.models import Category, SLAPolicy, TicketStatus
 from app.domain.tickets import TicketStatusCode
+from app.repositories import calendars as calendars_repo
 from app.repositories import reference as repo
 from app.schemas.reference import (
     CategoryIn,
@@ -179,6 +180,18 @@ async def list_sla(db: DbDep, valkey: ValkeyDep, _: CurrentUserDep) -> list[SLAO
     return await cache.list_sla(db, valkey)
 
 
+async def _check_calendar(db: DbDep, calendar_id: int | None) -> None:
+    """Убедиться, что указанный рабочий календарь существует (M15).
+
+    Проверка явная, а не через внешний ключ: отказ базы пришёл бы пятисотым
+    ответом, а причина — обычная опечатка администратора.
+    """
+    if calendar_id is None:
+        return
+    if await calendars_repo.get(db, calendar_id) is None:
+        raise RuleViolationError("Указан несуществующий рабочий календарь")
+
+
 @sla.post(
     "/",
     response_model=SLAOut,
@@ -192,6 +205,7 @@ async def create_sla(payload: SLAIn, db: DbDep, _: AdminDep, valkey: ValkeyDep) 
         raise ConflictError("Политика с таким именем уже существует")
     if payload.resolution_mins < payload.first_response_mins:
         raise RuleViolationError("Срок решения не может быть раньше срока первого ответа")
+    await _check_calendar(db, payload.calendar_id)
     created = await repo.persist(db, SLAPolicy(**payload.model_dump()))
     await cache.invalidate(valkey, cache.KEY_SLA)
     return SLAOut.model_validate(created)
@@ -209,6 +223,7 @@ async def update_sla(
         raise NotFoundError("Политика SLA не найдена")
     if payload.resolution_mins < payload.first_response_mins:
         raise RuleViolationError("Срок решения не может быть раньше срока первого ответа")
+    await _check_calendar(db, payload.calendar_id)
     for field, value in payload.model_dump(exclude_unset=True).items():
         setattr(policy, field, value)
     updated = await repo.commit(db, policy)

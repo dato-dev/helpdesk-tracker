@@ -1,0 +1,96 @@
+# Valkey: сессии, отозванные токены, очередь уведомлений (M9).
+#
+# Тоже StatefulSet: потеря этих данных разлогинивает всех и теряет сигналы
+# воркеру. Сами уведомления при этом не пропадут — источник истины лежит в
+# PostgreSQL (ADR-0005), — но очередь придётся собирать обслуживающим проходом.
+apiVersion: v1
+kind: Service
+metadata:
+  name: helpdesk-valkey
+  namespace: helpdesk
+  labels:
+    app.kubernetes.io/name: valkey
+    app.kubernetes.io/component: cache
+spec:
+  clusterIP: None
+  selector:
+    app.kubernetes.io/name: valkey
+  ports:
+    - name: valkey
+      port: 6379
+      targetPort: valkey
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: helpdesk-valkey
+  namespace: helpdesk
+  labels:
+    app.kubernetes.io/name: valkey
+    app.kubernetes.io/component: cache
+    app.kubernetes.io/part-of: helpdesk-tracker
+spec:
+  serviceName: helpdesk-valkey
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: valkey
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: valkey
+        app.kubernetes.io/component: cache
+    spec:
+      serviceAccountName: helpdesk-valkey
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: valkey
+          image: valkey/valkey:8-alpine
+          # Снимок раз в минуту при хотя бы одном изменении. Журнал команд
+          # выключен: восстановление сессий с точностью до секунды не стоит
+          # записи на диск на каждую операцию.
+          args: ["valkey-server", "--save", "60", "1", "--appendonly", "no", "--dir", "/data"]
+          ports:
+            - name: valkey
+              containerPort: 6379
+          volumeMounts:
+            - name: data
+              mountPath: /data
+          readinessProbe:
+            exec:
+              command: ["valkey-cli", "ping"]
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            exec:
+              command: ["valkey-cli", "ping"]
+            initialDelaySeconds: 20
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        storageClassName: local-path
+        resources:
+          requests:
+            storage: 2Gi

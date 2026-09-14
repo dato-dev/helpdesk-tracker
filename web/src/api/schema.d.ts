@@ -4,6 +4,100 @@
  */
 
 export interface paths {
+    "/api/v1/analytics/export/{report}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Выгрузка отчёта в CSV
+         * @description Выгрузить один из разрезов отчёта.
+         *
+         *     Разделитель — точка с запятой, дробная часть — через запятую: Excel в
+         *     русской локали иначе складывает строку в одну ячейку и считает числа
+         *     текстом.
+         */
+        get: operations["exportReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/analytics/ratings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Оценки заявителей
+         * @description Вернуть оценки за период вместе с заявками.
+         */
+        get: operations["listRatings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/analytics/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Отчёт за период
+         * @description Собрать отчёт: сводка, сотрудники, категории, динамика.
+         */
+        get: operations["getAnalyticsReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/analytics/tickets/{ticket_id}/rating": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Оценка заявки
+         * @description Вернуть оценку заявки, если она есть.
+         *
+         *     Доступна всем, кто видит саму заявку: заявителю — чтобы не оценить дважды,
+         *     сотруднику — чтобы увидеть отзыв о своей работе.
+         */
+        get: operations["getTicketRating"];
+        put?: never;
+        /**
+         * Оценить работу по заявке
+         * @description Принять оценку заявителя.
+         *
+         *     Оценивает автор заявки и только завершённую работу: сотрудник, оценивающий
+         *     сам себя, сделал бы показатель бессмысленным.
+         */
+        post: operations["rateTicket"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/channels": {
         parameters: {
             query?: never;
@@ -281,6 +375,211 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/automation/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Правила автоматизации
+         * @description Вернуть правила в порядке применения.
+         */
+        get: operations["listAutomationRules"];
+        put?: never;
+        /**
+         * Завести правило
+         * @description Завести правило вместе с условиями и действиями.
+         */
+        post: operations["createAutomationRule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/automation/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Сухой прогон правила
+         * @description Показать, к каким заявкам правило подошло бы, ничего не меняя.
+         *
+         *     POST, хотя это чтение: правило приходит телом — в адресную строку набор
+         *     условий не помещается. Ни заявки, ни журнал прогон не трогает.
+         *
+         *     Правило передаётся целиком и может быть ещё не сохранено: смысл прогона —
+         *     посмотреть до того, как включишь.
+         */
+        post: operations["previewAutomationRule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/automation/tickets/{ticket_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Какие правила применялись к заявке
+         * @description Вернуть след применений по заявке.
+         *
+         *     Доступно сотруднику, а не только администратору: это ответ на вопрос
+         *     «почему у заявки такой приоритет», и он нужен тому, кто её ведёт.
+         */
+        get: operations["listTicketAutomation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/automation/{rule_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Изменить правило
+         * @description Заменить правило целиком.
+         *
+         *     Журнал применений не очищается: заявка, к которой правило уже применялось,
+         *     повторно под него не попадёт. Иначе правка означала бы новый проход по
+         *     всему архиву.
+         */
+        put: operations["updateAutomationRule"];
+        post?: never;
+        /**
+         * Удалить правило
+         * @description Удалить правило вместе с журналом его применений.
+         *
+         *     Чтобы остановить правило, не теряя журнал, его отключают, а не удаляют.
+         */
+        delete: operations["deleteAutomationRule"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/calendars/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Рабочие календари
+         * @description Вернуть календари вместе с расписанием и исключениями.
+         */
+        get: operations["listCalendars"];
+        put?: never;
+        /**
+         * Завести календарь
+         * @description Завести календарь вместе с недельным расписанием.
+         */
+        post: operations["createCalendar"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/calendars/{calendar_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Календарь целиком
+         * @description Вернуть один календарь.
+         */
+        get: operations["getCalendar"];
+        /**
+         * Изменить календарь
+         * @description Заменить календарь и его расписание.
+         *
+         *     PUT, а не PATCH: расписание передаётся целиком, потому что правят его как
+         *     единое целое.
+         */
+        put: operations["updateCalendar"];
+        post?: never;
+        /**
+         * Удалить календарь
+         * @description Удалить календарь.
+         *
+         *     Календарь, на который ссылается политика SLA, удалить нельзя: иначе её
+         *     сроки молча вернулись бы к круглосуточному отсчёту.
+         */
+        delete: operations["deleteCalendar"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/calendars/{calendar_id}/holidays": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Добавить праздник или перенос
+         * @description Добавить исключение календаря.
+         *
+         *     Производственный календарь вводится администратором, а не приходит с
+         *     миграцией: у внешних данных есть срок годности, и вшитый список молча
+         *     устарел бы через год.
+         */
+        post: operations["addCalendarHoliday"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/calendars/{calendar_id}/holidays/{day}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Убрать праздник или перенос
+         * @description Убрать исключение календаря.
+         */
+        delete: operations["deleteCalendarHoliday"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/categories/": {
         parameters: {
             query?: never;
@@ -529,6 +828,190 @@ export interface paths {
          *     остальных.
          */
         post: operations["receiveMattermostCommand"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/trackers/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Принять вебхук трекера задач
+         * @description Применить событие трекера к связанной заявке.
+         *
+         *     Соединение опознаётся кодом из адреса, а не числовым идентификатором:
+         *     последний подсказывает, сколько интеграций заведено, и перебирается. По
+         *     нему же выбирается разбор: заголовки и способ подтвердить подлинность у
+         *     трекеров разные, и знает о них только ``integrations.trackers.inbound``.
+         *
+         *     Тело читается сырым — до разбора JSON: подпись GitHub считается по байтам, а
+         *     пересобранный документ отличается от присланного пробелами и порядком
+         *     ключей.
+         *
+         *     Ответ 202, а не 200: событие могло ничего не изменить — например, оказаться
+         *     нашим же эхом, — и «обработано» было бы неправдой.
+         */
+        post: operations["receiveTrackerWebhook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/knowledge/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Список статей
+         * @description Вернуть страницу статей, доступных читателю.
+         */
+        get: operations["listArticles"];
+        put?: never;
+        /**
+         * Написать статью
+         * @description Завести статью. Без явного состояния — черновик.
+         */
+        post: operations["createArticle"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/knowledge/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Поиск по базе знаний
+         * @description Найти статьи по тексту.
+         *
+         *     Поиск гибридный: полнотекстовый с русской морфологией плюс смысловой, если
+         *     настроен поставщик эмбеддингов. Результаты сводятся обратной суммой рангов.
+         *
+         *     Синтаксис лексической части — как в поисковике: кавычки для точной фразы,
+         *     минус для исключения. Смысловая часть синтаксиса не знает и работает с
+         *     запросом как с текстом.
+         */
+        get: operations["searchArticles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/knowledge/suggest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Подсказки к тексту заявки
+         * @description Подсказать статьи по тому, что пользователь уже написал.
+         *
+         *     Отдельный эндпоинт, а не поиск с другим пределом: подсказка вызывается на
+         *     каждое изменение поля и обязана оставаться дешёвой, а её предел — решение
+         *     системы, а не клиента.
+         */
+        get: operations["suggestArticles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/knowledge/{article_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Статья целиком
+         * @description Вернуть статью.
+         *
+         *     Недоступная отвечает «не найдена», а не «нет прав»: иначе перебором можно
+         *     выяснить, о чём пишет поддержка внутри.
+         */
+        get: operations["getArticle"];
+        put?: never;
+        post?: never;
+        /**
+         * Удалить статью
+         * @description Удалить статью вместе с историей правок.
+         */
+        delete: operations["deleteArticle"];
+        options?: never;
+        head?: never;
+        /**
+         * Изменить статью
+         * @description Изменить статью.
+         *
+         *     Переданная версия сверяется с текущей: расхождение означает, что статью
+         *     успели изменить, и сохранение отклоняется.
+         */
+        patch: operations["updateArticle"];
+        trace?: never;
+    };
+    "/api/v1/knowledge/{article_id}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * История правок
+         * @description Вернуть снимки статьи, свежие первыми.
+         */
+        get: operations["listArticleVersions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/knowledge/{article_id}/versions/{number}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Вернуть прежнюю версию
+         * @description Скопировать прежнюю версию в новую.
+         *
+         *     История append-only: прежний текст не «откатывается», а копируется вперёд,
+         *     и промежуточная правка остаётся видна.
+         */
+        post: operations["restoreArticleVersion"];
         delete?: never;
         options?: never;
         head?: never;
@@ -829,6 +1312,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tickets/duplicates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Похожие открытые заявки по черновику
+         * @description Найти открытые заявки, похожие на то, что человек уже написал.
+         *
+         *     Ищет среди заявок, которые спрашивающий и так вправе видеть: заявитель —
+         *     среди своих, сотрудник — среди всех.
+         *
+         *     Без настроенного поставщика эмбеддингов отвечает пустым списком, а не
+         *     ошибкой: форма создания заявки обязана работать и без модели.
+         */
+        post: operations["findDuplicateTickets"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tickets/{ticket_id}": {
         parameters: {
             query?: never;
@@ -911,6 +1420,56 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tickets/{ticket_id}/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Черновик ответа заявителю
+         * @description Составить черновик ответа по похожим решённым заявкам.
+         *
+         *     POST, хотя ничего не создаёт: обращение к модели стоит денег и попадает в
+         *     журнал заявки, а GET браузер вправе повторить сам — по ссылке в истории,
+         *     предзагрузкой, кнопкой «обновить».
+         *
+         *     Возвращается текст для поля ввода. Заявителю от системы не уходит ничего:
+         *     отправляет ответ сотрудник, и отвечает за него он.
+         */
+        post: operations["draftTicketReply"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tickets/{ticket_id}/duplicates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Похожие открытые заявки
+         * @description Найти открытые заявки, похожие на уже созданную.
+         *
+         *     Заявка без посчитанного вектора отвечает пустым списком: вектор считается
+         *     фоном, и первые секунды жизни заявки — обычное состояние, а не ошибка.
+         */
+        get: operations["listTicketDuplicates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tickets/{ticket_id}/history": {
         parameters: {
             query?: never;
@@ -949,6 +1508,161 @@ export interface paths {
          * @description Сменить статус с проверкой допустимости перехода.
          */
         patch: operations["changeTicketStatus"];
+        trace?: never;
+    };
+    "/api/v1/tickets/{ticket_id}/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Сводка переписки
+         * @description Составить сводку переписки для сотрудника, принимающего заявку.
+         *
+         *     Внутренние заметки в неё входят: сводку читает тот, кто и так вправе их
+         *     видеть.
+         */
+        post: operations["summarizeTicket"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tickets/{ticket_id}/triage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Разбор заявки классификатором
+         * @description Предложить категорию и приоритет по похожим закрытым заявкам.
+         *
+         *     Предложение всегда сопровождается списком заявок, по которым сделано:
+         *     сотрудник принимает решение сам, и «система так считает» без основания ему
+         *     для этого не хватит.
+         */
+        get: operations["getTicketTriage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/trackers/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Подключённые трекеры
+         * @description Вернуть подключения. Секреты не возвращаются.
+         */
+        get: operations["listTrackers"];
+        put?: never;
+        /**
+         * Подключить трекер
+         * @description Завести подключение.
+         *
+         *     Адрес вебхука, который надо прописать в трекере, собирается из кода:
+         *     ``{PUBLIC_BASE_URL}/api/v1/integrations/trackers/{code}``.
+         */
+        post: operations["createTracker"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/trackers/links/{ticket_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Связанные задачи заявки
+         * @description Вернуть задачи, связанные с заявкой.
+         *
+         *     Видимость проверяется по самой заявке: список связей чужого обращения — это
+         *     те же чужие данные, только в другом разрезе.
+         */
+        get: operations["listTicketLinks"];
+        put?: never;
+        /**
+         * Завести задачу по заявке
+         * @description Поставить заявку в очередь на заведение задачи.
+         *
+         *     Ответ 202, а не 201: задача появится, когда до операции дойдёт воркер, — до
+         *     тех пор связь существует в состоянии ``pending``. Отдавать 201 значило бы
+         *     обещать созданную задачу, которой ещё нет.
+         */
+        post: operations["linkTicket"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/trackers/{connection_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Удалить подключение
+         * @description Удалить подключение вместе со связями и очередью его операций.
+         *
+         *     Задачи в трекере при этом остаются: удалять чужие данные из-за отключения
+         *     интеграции система не вправе.
+         */
+        delete: operations["deleteTracker"];
+        options?: never;
+        head?: never;
+        /**
+         * Изменить подключение
+         * @description Изменить подключение. Пустой приватный ключ означает «оставить прежний».
+         */
+        patch: operations["updateTracker"];
+        trace?: never;
+    };
+    "/api/v1/trackers/{connection_id}/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Проверить соединение
+         * @description Обратиться к трекеру и запомнить, кем он нас видит.
+         *
+         *     Проверка не только показывает, что доступ есть: идентификатор учётной
+         *     записи участвует в защите от петли, и без неё она работает вполсилы.
+         */
+        post: operations["checkTracker"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/users/": {
@@ -1198,6 +1912,59 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /**
+         * ActionIn
+         * @description Одно действие правила.
+         */
+        ActionIn: {
+            kind: components["schemas"]["ActionKind"];
+            /**
+             * Value
+             * @default
+             */
+            value: string;
+        };
+        /**
+         * ActionKind
+         * @description Что правило делает с заявкой.
+         *
+         *     Эскалации отдельным действием нет намеренно: она выражается сочетанием
+         *     «поднять приоритет» и «уведомить», а ради чего конструктор и нужен.
+         * @enum {string}
+         */
+        ActionKind: "set_priority" | "set_category" | "set_team" | "assign" | "notify";
+        /**
+         * ActionOut
+         * @description Действие в ответе.
+         */
+        ActionOut: {
+            kind: components["schemas"]["ActionKind"];
+            /**
+             * Value
+             * @default
+             */
+            value: string;
+        };
+        /**
+         * AgentOut
+         * @description Строка отчёта по сотрудникам.
+         */
+        AgentOut: {
+            /** Assigned */
+            assigned: number;
+            /** Avg Rating */
+            avg_rating?: number | null;
+            /** Avg Resolution Hours */
+            avg_resolution_hours?: number | null;
+            /** Full Name */
+            full_name: string;
+            /** Ratings */
+            ratings: number;
+            /** Resolved */
+            resolved: number;
+            /** User Id */
+            user_id: string;
+        };
+        /**
          * AlertIn
          * @description Один алерт в сообщении Alertmanager.
          *
@@ -1289,6 +2056,113 @@ export interface components {
             version?: string | null;
         };
         /**
+         * ArticleBrief
+         * @description Статья в списке и в подсказке: без полного текста.
+         */
+        ArticleBrief: {
+            /** Category Id */
+            category_id: number | null;
+            /** Id */
+            id: number;
+            /** Slug */
+            slug: string;
+            /** Snippet */
+            snippet: string;
+            state: components["schemas"]["ArticleState"];
+            /** Title */
+            title: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            visibility: components["schemas"]["Visibility"];
+        };
+        /**
+         * ArticleCreate
+         * @description Новая статья.
+         * @example {
+         *       "body": "1. Откройте «Параметры» → «Принтеры»…",
+         *       "state": "draft",
+         *       "title": "Как подключить сетевой принтер",
+         *       "visibility": "public"
+         *     }
+         */
+        ArticleCreate: {
+            /** Body */
+            body: string;
+            /** Category Id */
+            category_id?: number | null;
+            /** Slug */
+            slug?: string | null;
+            state?: components["schemas"]["ArticleState"] | null;
+            /** Title */
+            title: string;
+            visibility?: components["schemas"]["Visibility"] | null;
+        };
+        /**
+         * ArticleOut
+         * @description Статья целиком.
+         */
+        ArticleOut: {
+            /** Body */
+            body: string;
+            /** Category Id */
+            category_id: number | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Id */
+            id: number;
+            /** Published At */
+            published_at: string | null;
+            /** Slug */
+            slug: string;
+            state: components["schemas"]["ArticleState"];
+            /** Title */
+            title: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Version */
+            version: number;
+            visibility: components["schemas"]["Visibility"];
+        };
+        /**
+         * ArticleState
+         * @description Состояние статьи в её жизненном цикле.
+         * @enum {string}
+         */
+        ArticleState: "draft" | "published" | "archived";
+        /**
+         * ArticleUpdate
+         * @description Изменение статьи.
+         *
+         *     Отдельная схема, а не переиспользование ``ArticleCreate``: иначе правка
+         *     названия позволяла бы заодно подменить автора и историю (SEC-11).
+         */
+        ArticleUpdate: {
+            /** Body */
+            body?: string | null;
+            /** Category Id */
+            category_id?: number | null;
+            /** Slug */
+            slug?: string | null;
+            state?: components["schemas"]["ArticleState"] | null;
+            /** Title */
+            title?: string | null;
+            /**
+             * Version
+             * @description Версия, которую видел редактор
+             */
+            version?: number | null;
+            visibility?: components["schemas"]["Visibility"] | null;
+        };
+        /**
          * AuditAction
          * @description Категория записи журнала.
          *
@@ -1298,7 +2172,7 @@ export interface components {
          *     заранее всех имён колонок, было бы нельзя.
          * @enum {string}
          */
-        AuditAction: "created" | "updated" | "status_changed" | "assigned" | "commented" | "routed" | "sla_breached";
+        AuditAction: "created" | "updated" | "status_changed" | "assigned" | "commented" | "routed" | "sla_breached" | "triaged" | "ai_assisted" | "automated";
         /**
          * AuthorizeOut
          * @description Куда отправить пользователя, чтобы он представился провайдеру.
@@ -1314,6 +2188,42 @@ export interface components {
              * @description Значение, связывающее ответ провайдера с этой попыткой входа
              */
             state: string;
+        };
+        /**
+         * CalendarIn
+         * @description Календарь вместе с недельным расписанием.
+         *
+         *     Расписание передаётся целиком: его правят как единое целое, и частичное
+         *     обновление оставило бы вторник от прежней версии, а среду от новой.
+         */
+        CalendarIn: {
+            /** Name */
+            name: string;
+            /** Timezone */
+            timezone: string;
+            /** Workdays */
+            workdays: components["schemas"]["WorkdayIn"][];
+        };
+        /**
+         * CalendarOut
+         * @description Календарь целиком.
+         */
+        CalendarOut: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Holidays */
+            holidays?: components["schemas"]["HolidayOut"][];
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Timezone */
+            timezone: string;
+            /** Workdays */
+            workdays?: components["schemas"]["WorkdayOut"][];
         };
         /**
          * CallbackIn
@@ -1362,6 +2272,32 @@ export interface components {
             team_id?: number | null;
         };
         /**
+         * CategoryStatOut
+         * @description Распределение по категориям.
+         */
+        CategoryStatOut: {
+            /** Breached */
+            breached: number;
+            /** Category Id */
+            category_id?: number | null;
+            /** Name */
+            name: string;
+            /** Total */
+            total: number;
+        };
+        /**
+         * ChangeOut
+         * @description Одно изменение, которое сделало бы правило.
+         */
+        ChangeOut: {
+            /** Field */
+            field: string;
+            /** New Value */
+            new_value?: string | null;
+            /** Old Value */
+            old_value?: string | null;
+        };
+        /**
          * ChannelKind
          * @description Внешняя учётная запись, привязываемая к пользователю системы.
          *
@@ -1404,6 +2340,23 @@ export interface components {
             external_id: string;
         };
         /**
+         * ClassSuggestion
+         * @description Предложение классификатора по одному полю.
+         *
+         *     ``support`` и ``total`` показываются человеку вместе с уверенностью: «3 из
+         *     5 похожих заявок» объясняет решение лучше, чем «0.62».
+         */
+        ClassSuggestion: {
+            /** Confidence */
+            confidence: number;
+            /** Support */
+            support: number;
+            /** Total */
+            total: number;
+            /** Value */
+            value: number;
+        };
+        /**
          * CommentCreate
          * @description Новый комментарий. ``author_id`` берётся из токена (SEC-02).
          */
@@ -1441,6 +2394,66 @@ export interface components {
             ticket_id: number;
         };
         /**
+         * ConditionField
+         * @description Поля, по которым проверяется заявка.
+         *
+         *     Набор явный: свободная строка в имени поля означала бы, что опечатка
+         *     обнаруживается на живой заявке, а не в форме.
+         * @enum {string}
+         */
+        ConditionField: "status" | "priority_id" | "category_id" | "team_id" | "assignee_id" | "source" | "subject" | "minutes_since_created" | "minutes_since_updated" | "minutes_without_reply";
+        /**
+         * ConditionIn
+         * @description Одна проверка правила.
+         */
+        ConditionIn: {
+            field: components["schemas"]["ConditionField"];
+            operator: components["schemas"]["Operator"];
+            /**
+             * Value
+             * @default
+             */
+            value: string;
+        };
+        /**
+         * ConditionOut
+         * @description Проверка в ответе.
+         */
+        ConditionOut: {
+            field: components["schemas"]["ConditionField"];
+            operator: components["schemas"]["Operator"];
+            /**
+             * Value
+             * @default
+             */
+            value: string;
+        };
+        /**
+         * CountOut
+         * @description Пара «код — количество» для справочных разрезов.
+         */
+        CountOut: {
+            /** Code */
+            code: string;
+            /** Total */
+            total: number;
+        };
+        /**
+         * DayOut
+         * @description Точка динамики.
+         */
+        DayOut: {
+            /** Created */
+            created: number;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Resolved */
+            resolved: number;
+        };
+        /**
          * ExternalIdentityOut
          * @description Связь учётной записи с личностью во внешнем каталоге.
          */
@@ -1460,6 +2473,68 @@ export interface components {
             provider_name: string;
             /** Subject */
             subject: string;
+        };
+        /**
+         * GeneratedOut
+         * @description Ответ генеративной модели (M14).
+         *
+         *     ``text`` — черновик или сводка. Это предложение, а не решение: в заявку оно
+         *     не попадает, пока сотрудник сам его не отправит.
+         *
+         *     ``model`` возвращается вместе с текстом намеренно: по нему видно, чем
+         *     порождён ответ, и он же записан в журнал заявки.
+         */
+        GeneratedOut: {
+            /** Based On */
+            based_on?: components["schemas"]["SimilarTicket"][];
+            /** Model */
+            model: string;
+            /** Text */
+            text: string;
+        };
+        /**
+         * GitHubSettingsIn
+         * @description Параметры установки GitHub App.
+         *
+         *     Персональный токен не поддерживается намеренно: права приложения ограничены
+         *     выбранными репозиториями и выданы организацией, а не человеком, — при его
+         *     увольнении интеграция продолжает работать.
+         */
+        GitHubSettingsIn: {
+            /** App Id */
+            app_id: string;
+            /** Installation Id */
+            installation_id: string;
+            /**
+             * Private Key
+             * @description PEM; пусто — оставить прежний
+             */
+            private_key?: string | null;
+        };
+        /**
+         * GitHubSettingsOut
+         * @description Параметры установки без приватного ключа.
+         */
+        GitHubSettingsOut: {
+            /** App Id */
+            app_id: string;
+            /** Installation Id */
+            installation_id: string;
+        };
+        /**
+         * GitLabSettingsIn
+         * @description Токен доступа к проекту GitLab.
+         *
+         *     Токен проекта, а не персональный: он принадлежит проекту, а не человеку, и
+         *     переживает его увольнение. Интеграции достаточно области ``api`` на одном
+         *     проекте.
+         */
+        GitLabSettingsIn: {
+            /**
+             * Token
+             * @description Пусто — оставить прежний
+             */
+            token?: string | null;
         };
         /**
          * HistoryOut
@@ -1496,6 +2571,84 @@ export interface components {
             old_value: string | null;
             /** Ticket Id */
             ticket_id: number;
+        };
+        /**
+         * HolidayIn
+         * @description Исключение календаря: праздник или перенос рабочего дня.
+         */
+        HolidayIn: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Ends At */
+            ends_at?: string | null;
+            /**
+             * Is Working
+             * @default false
+             */
+            is_working: boolean;
+            /** Name */
+            name: string;
+            /** Starts At */
+            starts_at?: string | null;
+        };
+        /**
+         * HolidayOut
+         * @description Исключение в ответе.
+         */
+        HolidayOut: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Ends At */
+            ends_at?: string | null;
+            /**
+             * Is Working
+             * @default false
+             */
+            is_working: boolean;
+            /** Name */
+            name: string;
+            /** Starts At */
+            starts_at?: string | null;
+        };
+        /**
+         * JiraSettingsIn
+         * @description Параметры доступа к проекту Jira.
+         *
+         *     Адрес почты заполняется для облака: там токен предъявляется вместе с ним
+         *     как Basic. В Data Center он не нужен — токен уходит как Bearer.
+         */
+        JiraSettingsIn: {
+            /**
+             * Close Transition
+             * @description Имя или идентификатор перехода в завершающий статус; пусто — найти самим
+             */
+            close_transition?: string | null;
+            /**
+             * Email
+             * @description Для облака; пусто — Data Center
+             */
+            email?: string | null;
+            /**
+             * Token
+             * @description Пусто — оставить прежний
+             */
+            token?: string | null;
+        };
+        /**
+         * JiraSettingsOut
+         * @description Параметры доступа к Jira без токена.
+         */
+        JiraSettingsOut: {
+            /** Close Transition */
+            close_transition: string | null;
+            /** Email */
+            email: string | null;
         };
         /**
          * LdapSettingsIn
@@ -1632,6 +2785,60 @@ export interface components {
             /** Verify Certificate */
             verify_certificate: boolean;
         };
+        /**
+         * LinkIn
+         * @description Запрос на заведение задачи по заявке.
+         */
+        LinkIn: {
+            /** Connection Id */
+            connection_id: number;
+        };
+        /**
+         * LinkKind
+         * @description Что именно связано с заявкой.
+         *
+         *     ``merge_request`` покрывает и pull request GitHub: это одна сущность под
+         *     двумя именами, и заводить для неё второе значение значило бы требовать от
+         *     каждого читающего кода помнить, какое из них про какой трекер.
+         * @enum {string}
+         */
+        LinkKind: "issue" | "merge_request";
+        /**
+         * LinkOut
+         * @description Связь заявки с задачей трекера.
+         */
+        LinkOut: {
+            /** Connection Id */
+            connection_id: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** External Id */
+            external_id: string | null;
+            /** Id */
+            id: number;
+            kind: components["schemas"]["LinkKind"];
+            /** Last Synced At */
+            last_synced_at: string | null;
+            state: components["schemas"]["LinkState"];
+            /** Title */
+            title: string | null;
+            /** Tracker Name */
+            tracker_name: string;
+            /** Url */
+            url: string | null;
+        };
+        /**
+         * LinkState
+         * @description Состояние связанной задачи на стороне трекера.
+         *
+         *     ``unknown`` — не «ошибка», а «мы ещё не знаем»: связь заведена, но ответа
+         *     от трекера пока не было.
+         * @enum {string}
+         */
+        LinkState: "pending" | "open" | "closed" | "merged" | "unknown";
         /**
          * LivenessOut
          * @description Ответ пробы живости.
@@ -1824,6 +3031,26 @@ export interface components {
             /** Scopes */
             scopes: string;
         };
+        /**
+         * Operator
+         * @description Способ сравнения значения поля с заданным.
+         * @enum {string}
+         */
+        Operator: "eq" | "ne" | "gte" | "lte" | "contains" | "is_empty" | "is_not_empty";
+        /** Page[ArticleBrief] */
+        Page_ArticleBrief_: {
+            /** Items */
+            items: components["schemas"]["ArticleBrief"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /**
+             * Total
+             * @description Общее число записей, удовлетворяющих фильтру
+             */
+            total: number;
+        };
         /** Page[NotificationOut] */
         Page_NotificationOut_: {
             /** Items */
@@ -1907,6 +3134,21 @@ export interface components {
              * @description Общее число записей, удовлетворяющих фильтру
              */
             total: number;
+        };
+        /**
+         * PreviewOut
+         * @description Заявка, попавшая под правило при «сухом прогоне».
+         *
+         *     ``changes`` пуст, когда заявка уже в нужном состоянии: правило совпало, но
+         *     менять нечего. Это осмысленный результат, а не пустой ответ.
+         */
+        PreviewOut: {
+            /** Changes */
+            changes?: components["schemas"]["ChangeOut"][];
+            /** Subject */
+            subject: string;
+            /** Ticket Id */
+            ticket_id: number;
         };
         /**
          * PriorityOut
@@ -2132,6 +3374,54 @@ export interface components {
             sync_roles?: boolean | null;
         };
         /**
+         * RatingIn
+         * @description Оценка заявителя.
+         */
+        RatingIn: {
+            /** Comment */
+            comment?: string | null;
+            /** Score */
+            score: number;
+        };
+        /**
+         * RatingOut
+         * @description Оценка в ответе.
+         */
+        RatingOut: {
+            /** Comment */
+            comment?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Score */
+            score: number;
+            /** Ticket Id */
+            ticket_id: number;
+        };
+        /**
+         * RatingRowOut
+         * @description Оценка вместе с заявкой — для отчёта.
+         */
+        RatingRowOut: {
+            /** Agent */
+            agent?: string | null;
+            /** Comment */
+            comment?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Score */
+            score: number;
+            /** Subject */
+            subject: string;
+            /** Ticket Id */
+            ticket_id: number;
+        };
+        /**
          * ReadinessOut
          * @description Ответ пробы готовности с разбивкой по зависимостям.
          */
@@ -2170,6 +3460,35 @@ export interface components {
             password: string;
         };
         /**
+         * ReportOut
+         * @description Отчёт целиком.
+         */
+        ReportOut: {
+            /** Agents */
+            agents?: components["schemas"]["AgentOut"][];
+            /** Categories */
+            categories?: components["schemas"]["CategoryStatOut"][];
+            /** Days */
+            days: number;
+            /** Dynamics */
+            dynamics?: components["schemas"]["DayOut"][];
+            /** Priorities */
+            priorities?: components["schemas"]["CountOut"][];
+            /**
+             * Since
+             * Format: date-time
+             */
+            since: string;
+            /** Statuses */
+            statuses?: components["schemas"]["CountOut"][];
+            summary: components["schemas"]["SummaryOut"];
+            /**
+             * Until
+             * Format: date-time
+             */
+            until: string;
+        };
+        /**
          * RoleOut
          * @description Роль из справочника.
          */
@@ -2180,10 +3499,81 @@ export interface components {
             name: string;
         };
         /**
+         * RuleIn
+         * @description Правило целиком.
+         *
+         *     Условия и действия передаются вместе с правилом: правят его как единое
+         *     целое, и частичное обновление оставило бы условие от прежней версии рядом с
+         *     действием от новой.
+         */
+        RuleIn: {
+            /** Actions */
+            actions: components["schemas"]["ActionIn"][];
+            /** Conditions */
+            conditions?: components["schemas"]["ConditionIn"][];
+            /**
+             * Is Active
+             * @default true
+             */
+            is_active: boolean;
+            /** Name */
+            name: string;
+            /**
+             * Position
+             * @default 0
+             */
+            position: number;
+            trigger: components["schemas"]["TriggerKind"];
+        };
+        /**
+         * RuleOut
+         * @description Правило в ответе.
+         */
+        RuleOut: {
+            /** Actions */
+            actions?: components["schemas"]["ActionOut"][];
+            /** Conditions */
+            conditions?: components["schemas"]["ConditionOut"][];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Id */
+            id: number;
+            /** Is Active */
+            is_active: boolean;
+            /** Name */
+            name: string;
+            /** Position */
+            position: number;
+            trigger: components["schemas"]["TriggerKind"];
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /**
+         * RunOut
+         * @description След применения правила к заявке.
+         */
+        RunOut: {
+            /**
+             * Applied At
+             * Format: date-time
+             */
+            applied_at: string;
+            /** Rule */
+            rule: string;
+        };
+        /**
          * SLAIn
          * @description Политика SLA.
          */
         SLAIn: {
+            /** Calendar Id */
+            calendar_id?: number | null;
             /** First Response Mins */
             first_response_mins: number;
             /** Name */
@@ -2196,6 +3586,8 @@ export interface components {
          * @description Политика SLA с идентификатором.
          */
         SLAOut: {
+            /** Calendar Id */
+            calendar_id?: number | null;
             /** First Response Mins */
             first_response_mins: number;
             /** Id */
@@ -2204,6 +3596,30 @@ export interface components {
             name: string;
             /** Resolution Mins */
             resolution_mins: number;
+        };
+        /**
+         * SimilarTicket
+         * @description Похожая заявка в ответе.
+         *
+         *     Краткое представление, а не ``TicketOut``: подсказка показывает список из
+         *     нескольких строк, и тащить в неё справочники, сроки и участников незачем.
+         */
+        SimilarTicket: {
+            /** Category Id */
+            category_id: number | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Distance */
+            distance: number;
+            /** Id */
+            id: number;
+            /** Status Id */
+            status_id: number;
+            /** Subject */
+            subject: string;
         };
         /**
          * StatusIn
@@ -2226,6 +3642,28 @@ export interface components {
             id: number;
             /** Name */
             name: string;
+        };
+        /**
+         * SummaryOut
+         * @description Сводные показатели за период.
+         *
+         *     Часы календарные: величина отвечает на вопрос заявителя «сколько я ждал», а
+         *     ждал он и ночью. Нарушения срока при этом считает рабочий календарь — их
+         *     отметки поставил контроль SLA (ADR-0018).
+         */
+        SummaryOut: {
+            /** Avg First Response Hours */
+            avg_first_response_hours?: number | null;
+            /** Avg Resolution Hours */
+            avg_resolution_hours?: number | null;
+            /** Breached */
+            breached: number;
+            /** Breached Share */
+            breached_share: number;
+            /** Created */
+            created: number;
+            /** Resolved */
+            resolved: number;
         };
         /**
          * SyncReportOut
@@ -2406,6 +3844,19 @@ export interface components {
             subject: string;
         };
         /**
+         * TicketDraft
+         * @description Текст ещё не созданной заявки — вход поиска дубликатов.
+         */
+        TicketDraft: {
+            /**
+             * Body
+             * @default
+             */
+            body: string;
+            /** Subject */
+            subject: string;
+        };
+        /**
          * TicketEvent
          * @description Событие жизненного цикла заявки.
          *
@@ -2537,6 +3988,182 @@ export interface components {
             token_type: string;
         };
         /**
+         * TrackerCheckOut
+         * @description Итог проверки соединения.
+         */
+        TrackerCheckOut: {
+            /**
+             * Account Id
+             * @description Учётная запись, от имени которой мы ходим в трекер
+             */
+            account_id: string;
+            /** Login */
+            login: string;
+            /** Project */
+            project: string;
+        };
+        /**
+         * TrackerEventOut
+         * @description Итог разбора вебхука трекера.
+         *
+         *     Возвращается трекеру в теле ответа: он его не читает, но при разборе
+         *     неполадки это первое, что видно в его собственном журнале доставок.
+         */
+        TrackerEventOut: {
+            /**
+             * Outcome
+             * @description Что сделано с событием: comment, status, echo, duplicate, …
+             */
+            outcome: string;
+        };
+        /**
+         * TrackerIn
+         * @description Новое подключение к трекеру.
+         * @example {
+         *       "base_url": "https://api.github.com",
+         *       "code": "backend-github",
+         *       "github": {
+         *         "app_id": "123456",
+         *         "installation_id": "7890123",
+         *         "private_key": "-----BEGIN RSA PRIVATE KEY-----\n…"
+         *       },
+         *       "kind": "github",
+         *       "name": "Бэкенд на GitHub",
+         *       "project": "team/backend",
+         *       "webhook_secret": "сгенерируйте длинную случайную строку"
+         *     }
+         */
+        TrackerIn: {
+            /** Base Url */
+            base_url: string;
+            /**
+             * Code
+             * @description Код в адресе вебхука: /integrations/trackers/{code}
+             */
+            code: string;
+            /**
+             * Comments Internal
+             * @default true
+             */
+            comments_internal: boolean;
+            github?: components["schemas"]["GitHubSettingsIn"] | null;
+            gitlab?: components["schemas"]["GitLabSettingsIn"] | null;
+            jira?: components["schemas"]["JiraSettingsIn"] | null;
+            kind: components["schemas"]["TrackerKind"];
+            /** Name */
+            name: string;
+            /** Project */
+            project: string;
+            /**
+             * Sync Status
+             * @default true
+             */
+            sync_status: boolean;
+            /** Webhook Secret */
+            webhook_secret?: string | null;
+        };
+        /**
+         * TrackerKind
+         * @description Вид внешнего трекера.
+         *
+         *     Отделён от ``ProviderKind`` и ``ChannelKind``: там источники личности и
+         *     способы связаться с человеком, здесь — системы, где живёт работа.
+         * @enum {string}
+         */
+        TrackerKind: "gitlab" | "github" | "jira";
+        /**
+         * TrackerOut
+         * @description Подключение к трекеру. Секреты не возвращаются.
+         */
+        TrackerOut: {
+            /** Account Id */
+            account_id: string | null;
+            /** Base Url */
+            base_url: string;
+            /** Code */
+            code: string;
+            /** Comments Internal */
+            comments_internal: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            github: components["schemas"]["GitHubSettingsOut"] | null;
+            /** Has Gitlab Token */
+            has_gitlab_token: boolean;
+            /** Has Webhook Secret */
+            has_webhook_secret: boolean;
+            /** Id */
+            id: number;
+            /** Is Active */
+            is_active: boolean;
+            jira: components["schemas"]["JiraSettingsOut"] | null;
+            kind: components["schemas"]["TrackerKind"];
+            /** Name */
+            name: string;
+            /** Project */
+            project: string;
+            /** Sync Status */
+            sync_status: boolean;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /**
+         * TrackerUpdate
+         * @description Изменение подключения.
+         *
+         *     Отдельная схема, а не переиспользование ``TrackerIn``: вид трекера менять
+         *     нельзя — вместе с ним поменялся бы смысл всех дочерних параметров и всех
+         *     уже заведённых связей (SEC-11).
+         */
+        TrackerUpdate: {
+            /** Base Url */
+            base_url?: string | null;
+            /** Comments Internal */
+            comments_internal?: boolean | null;
+            github?: components["schemas"]["GitHubSettingsIn"] | null;
+            gitlab?: components["schemas"]["GitLabSettingsIn"] | null;
+            /** Is Active */
+            is_active?: boolean | null;
+            jira?: components["schemas"]["JiraSettingsIn"] | null;
+            /** Name */
+            name?: string | null;
+            /** Project */
+            project?: string | null;
+            /** Sync Status */
+            sync_status?: boolean | null;
+            /** Webhook Secret */
+            webhook_secret?: string | null;
+        };
+        /**
+         * TriageOut
+         * @description Разбор заявки классификатором.
+         *
+         *     Соседи возвращаются и тогда, когда уверенности не хватило: «архив не знает,
+         *     но вот что нашлось» полезнее пустого ответа.
+         */
+        TriageOut: {
+            /**
+             * Assistant Available
+             * @default false
+             */
+            assistant_available: boolean;
+            category?: components["schemas"]["ClassSuggestion"] | null;
+            /** Neighbours */
+            neighbours?: components["schemas"]["SimilarTicket"][];
+            priority?: components["schemas"]["ClassSuggestion"] | null;
+        };
+        /**
+         * TriggerKind
+         * @description Что запускает правило.
+         * @enum {string}
+         */
+        TriggerKind: "created" | "updated" | "time_elapsed" | "no_reply";
+        /**
          * UserOut
          * @description Представление пользователя.
          */
@@ -2577,6 +4204,35 @@ export interface components {
              */
             user_id: string;
         };
+        /**
+         * VersionOut
+         * @description Снимок статьи в истории.
+         */
+        VersionOut: {
+            /** Author Id */
+            author_id?: string | null;
+            /** Body */
+            body: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Title */
+            title: string;
+            /** Version */
+            version: number;
+        };
+        /**
+         * Visibility
+         * @description Кому статья предназначена.
+         *
+         *     Отделено от состояния намеренно: внутренняя статья существует и работает,
+         *     просто не для заявителя, — а черновик не существует ни для кого, кроме
+         *     редактора.
+         * @enum {string}
+         */
+        Visibility: "public" | "internal";
         /**
          * WebhookCreated
          * @description Созданная подписка вместе с секретом подписи.
@@ -2680,6 +4336,42 @@ export interface components {
             /** Url */
             url?: string | null;
         };
+        /**
+         * WorkdayIn
+         * @description Рабочий интервал одного дня недели.
+         */
+        WorkdayIn: {
+            /**
+             * Ends At
+             * Format: time
+             */
+            ends_at: string;
+            /**
+             * Starts At
+             * Format: time
+             */
+            starts_at: string;
+            /** Weekday */
+            weekday: number;
+        };
+        /**
+         * WorkdayOut
+         * @description Рабочий интервал в ответе.
+         */
+        WorkdayOut: {
+            /**
+             * Ends At
+             * Format: time
+             */
+            ends_at: string;
+            /**
+             * Starts At
+             * Format: time
+             */
+            starts_at: string;
+            /** Weekday */
+            weekday: number;
+        };
     };
     responses: never;
     parameters: never;
@@ -2689,6 +4381,215 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    exportReport: {
+        parameters: {
+            query?: {
+                /** @description Период в днях */
+                days?: number;
+            };
+            header?: never;
+            path: {
+                report: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description CSV с меткой порядка байт */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": unknown;
+                };
+            };
+            /** @description Ошибка запроса (RFC 9457) */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Внутренняя ошибка (RFC 9457) */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    listRatings: {
+        parameters: {
+            query?: {
+                /** @description Период в днях */
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RatingRowOut"][];
+                };
+            };
+            /** @description Ошибка запроса (RFC 9457) */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Внутренняя ошибка (RFC 9457) */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    getAnalyticsReport: {
+        parameters: {
+            query?: {
+                /** @description Период в днях */
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportOut"];
+                };
+            };
+            /** @description Ошибка запроса (RFC 9457) */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Внутренняя ошибка (RFC 9457) */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    getTicketRating: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ticket_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RatingOut"] | null;
+                };
+            };
+            /** @description Ошибка запроса (RFC 9457) */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Внутренняя ошибка (RFC 9457) */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    rateTicket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ticket_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RatingIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RatingOut"];
+                };
+            };
+            /** @description Ошибка запроса (RFC 9457) */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Внутренняя ошибка (RFC 9457) */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
     listMyChannels: {
         parameters: {
             query?: never;
@@ -3146,6 +5047,535 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["AuthorizeOut"];
                 };
+            };
+            /** @description Ошибка запроса (RFC 9457) */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Внутренняя ошибка (RFC 9457) */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    listAutomationRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuleOut"][];
+                };
+            };
+            /** @description Ошибка запроса (RFC 9457) */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Внутренняя ошибка (RFC 9457) */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    createAutomationRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RuleIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuleOut"];
+                };
+            };
+            /** @description Ошибка запроса (RFC 9457) */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Внутренняя ошибка (RFC 9457) */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    previewAutomationRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RuleIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreviewOut"][];
+                };
+            };
+            /** @description Ошибка запроса (RFC 9457) */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Внутренняя ошибка (RFC 9457) */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    listTicketAutomation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ticket_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunOut"][];
+                };
+            };
+            /** @description Ошибка запроса (RFC 9457) */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Внутренняя ошибка (RFC 9457) */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    updateAutomationRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rule_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RuleIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuleOut"];
+                };
+            };
+            /** @description Ошибка запроса (RFC 9457) */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Внутренняя ошибка (RFC 9457) */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    deleteAutomationRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rule_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Ошибка запроса (RFC 9457) */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Внутренняя ошибка (RFC 9457) */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    listCalendars: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarOut"][];
+                };
+            };
+            /** @description Ошибка запроса (RFC 9457) */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Внутренняя ошибка (RFC 9457) */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    createCalendar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CalendarIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarOut"];
+                };
+            };
+            /** @description Ошибка запроса (RFC 9457) */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Внутренняя ошибка (RFC 9457) */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    getCalendar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                calendar_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarOut"];
+                };
+            };
+            /** @description Ошибка запроса (RFC 9457) */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Внутренняя ошибка (RFC 9457) */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    updateCalendar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                calendar_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CalendarIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarOut"];
+                };
+            };
+            /** @description Ошибка запроса (RFC 9457) */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Внутренняя ошибка (RFC 9457) */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    deleteCalendar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                calendar_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Ошибка запроса (RFC 9457) */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Внутренняя ошибка (RFC 9457) */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    addCalendarHoliday: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                calendar_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HolidayIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HolidayOut"];
+                };
+            };
+            /** @description Ошибка запроса (RFC 9457) */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Внутренняя ошибка (RFC 9457) */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    deleteCalendarHoliday: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                calendar_id: number;
+                day: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Ошибка запроса (RFC 9457) */
             "4XX": {
@@ -3752,6 +6182,416 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MattermostCommandOut"];
+                };
+            };
+            /** @description Ошибка запроса (RFC 9457) */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Внутренняя ошибка (RFC 9457) */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    receiveTrackerWebhook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackerEventOut"];
+                };
+            };
+            /** @description Ошибка запроса (RFC 9457) */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Внутренняя ошибка (RFC 9457) */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    listArticles: {
+        parameters: {
+            query?: {
+                category_id?: number | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_ArticleBrief_"];
+                };
+            };
+            /** @description Ошибка запроса (RFC 9457) */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Внутренняя ошибка (RFC 9457) */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    createArticle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ArticleCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArticleOut"];
+                };
+            };
+            /** @description Ошибка запроса (RFC 9457) */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Внутренняя ошибка (RFC 9457) */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    searchArticles: {
+        parameters: {
+            query?: {
+                /** @description Поисковый запрос */
+                q?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArticleBrief"][];
+                };
+            };
+            /** @description Ошибка запроса (RFC 9457) */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Внутренняя ошибка (RFC 9457) */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    suggestArticles: {
+        parameters: {
+            query?: {
+                /** @description Тема или текст обращения */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArticleBrief"][];
+                };
+            };
+            /** @description Ошибка запроса (RFC 9457) */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Внутренняя ошибка (RFC 9457) */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    getArticle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                article_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArticleOut"];
+                };
+            };
+            /** @description Ошибка запроса (RFC 9457) */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Внутренняя ошибка (RFC 9457) */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    deleteArticle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                article_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Ошибка запроса (RFC 9457) */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Внутренняя ошибка (RFC 9457) */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    updateArticle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                article_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ArticleUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArticleOut"];
+                };
+            };
+            /** @description Ошибка запроса (RFC 9457) */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Внутренняя ошибка (RFC 9457) */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    listArticleVersions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                article_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VersionOut"][];
+                };
+            };
+            /** @description Ошибка запроса (RFC 9457) */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Внутренняя ошибка (RFC 9457) */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    restoreArticleVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                article_id: number;
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArticleOut"];
                 };
             };
             /** @description Ошибка запроса (RFC 9457) */
@@ -4641,6 +7481,48 @@ export interface operations {
             };
         };
     };
+    findDuplicateTickets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TicketDraft"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SimilarTicket"][];
+                };
+            };
+            /** @description Ошибка запроса (RFC 9457) */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Внутренняя ошибка (RFC 9457) */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
     getTicket: {
         parameters: {
             query?: never;
@@ -4891,6 +7773,86 @@ export interface operations {
             };
         };
     };
+    draftTicketReply: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ticket_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeneratedOut"];
+                };
+            };
+            /** @description Ошибка запроса (RFC 9457) */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Внутренняя ошибка (RFC 9457) */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    listTicketDuplicates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ticket_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SimilarTicket"][];
+                };
+            };
+            /** @description Ошибка запроса (RFC 9457) */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Внутренняя ошибка (RFC 9457) */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
     listTicketHistory: {
         parameters: {
             query?: never;
@@ -4953,6 +7915,372 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TicketOut"];
+                };
+            };
+            /** @description Ошибка запроса (RFC 9457) */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Внутренняя ошибка (RFC 9457) */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    summarizeTicket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ticket_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeneratedOut"];
+                };
+            };
+            /** @description Ошибка запроса (RFC 9457) */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Внутренняя ошибка (RFC 9457) */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    getTicketTriage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ticket_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TriageOut"];
+                };
+            };
+            /** @description Ошибка запроса (RFC 9457) */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Внутренняя ошибка (RFC 9457) */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    listTrackers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackerOut"][];
+                };
+            };
+            /** @description Ошибка запроса (RFC 9457) */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Внутренняя ошибка (RFC 9457) */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    createTracker: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrackerIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackerOut"];
+                };
+            };
+            /** @description Ошибка запроса (RFC 9457) */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Внутренняя ошибка (RFC 9457) */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    listTicketLinks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ticket_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkOut"][];
+                };
+            };
+            /** @description Ошибка запроса (RFC 9457) */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Внутренняя ошибка (RFC 9457) */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    linkTicket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ticket_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkOut"];
+                };
+            };
+            /** @description Ошибка запроса (RFC 9457) */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Внутренняя ошибка (RFC 9457) */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    deleteTracker: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connection_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Ошибка запроса (RFC 9457) */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Внутренняя ошибка (RFC 9457) */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    updateTracker: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connection_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrackerUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackerOut"];
+                };
+            };
+            /** @description Ошибка запроса (RFC 9457) */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Внутренняя ошибка (RFC 9457) */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    checkTracker: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connection_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackerCheckOut"];
                 };
             };
             /** @description Ошибка запроса (RFC 9457) */

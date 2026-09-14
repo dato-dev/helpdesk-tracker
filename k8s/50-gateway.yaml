@@ -1,0 +1,101 @@
+# Вход в систему: Gateway API на Cilium (M9).
+#
+# Gateway вместо Ingress: Ingress описывает только HTTP и расширяется
+# аннотациями, у каждого контроллера своими. Здесь точка входа и владелец
+# сертификата описаны типами, а маршруты вынесены в отдельный объект — их может
+# менять команда приложения, не трогая сам шлюз (ADR-0019).
+#
+# GatewayClass `cilium` создаёт установка Cilium с включённым `gatewayAPI`;
+# здесь на неё только ссылаются. CRD Gateway API ставятся до этих манифестов —
+# см. k8s/README.md.
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: helpdesk
+  namespace: helpdesk
+  labels:
+    app.kubernetes.io/name: helpdesk-tracker
+    app.kubernetes.io/component: gateway
+spec:
+  gatewayClassName: cilium
+  listeners:
+    # Открытый порт нужен единственно ради перенаправления: пускать систему по
+    # HTTP нельзя — refresh-токен уезжает в cookie, и она помечена Secure.
+    - name: http
+      protocol: HTTP
+      port: 80
+      hostname: helpdesk.abdullin.lab
+      allowedRoutes:
+        namespaces:
+          from: Same
+    - name: https
+      protocol: HTTPS
+      port: 443
+      hostname: helpdesk.abdullin.lab
+      tls:
+        mode: Terminate
+        certificateRefs:
+          # Сертификат выпускает cert-manager и кладёт в этот Secret. В
+          # репозитории его нет по той же причине, что и остальных секретов.
+          - kind: Secret
+            name: helpdesk-tls
+      allowedRoutes:
+        namespaces:
+          from: Same
+---
+# Перенаправление с открытого порта. Отдельным маршрутом, а не настройкой
+# шлюза: в Gateway API перенаправление — это фильтр правила, и видно, что
+# именно перенаправляется.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: helpdesk-https-redirect
+  namespace: helpdesk
+spec:
+  parentRefs:
+    - name: helpdesk
+      sectionName: http
+  hostnames:
+    - helpdesk.abdullin.lab
+  rules:
+    - filters:
+        - type: RequestRedirect
+          requestRedirect:
+            scheme: https
+            statusCode: 301
+---
+# Маршруты приложения.
+#
+# Наружу выведены только `/api` и корень. Ни `/metrics`, ни `/health` здесь
+# нет и быть не должно: пробы опрашивает kubelet изнутри, метрики забирает
+# Prometheus по сетевой политике. Закрыть `/metrics` аутентификацией нельзя —
+# Prometheus её не умеет, — поэтому его закрывает сеть.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: helpdesk
+  namespace: helpdesk
+spec:
+  parentRefs:
+    - name: helpdesk
+      sectionName: https
+  hostnames:
+    - helpdesk.abdullin.lab
+  rules:
+    # Правила проверяются от более точного совпадения к менее точному, но
+    # порядок здесь задан явно ради читаемости: сначала API, потом всё
+    # остальное в статику.
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /api
+      backendRefs:
+        - name: helpdesk-backend
+          port: 8000
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+      backendRefs:
+        - name: helpdesk-frontend
+          port: 8080

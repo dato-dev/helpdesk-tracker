@@ -73,4 +73,7 @@ export const AuditAction = {
   commented: 'commented',
   routed: 'routed',
   sla_breached: 'sla_breached',
+  triaged: 'triaged',
+  ai_assisted: 'ai_assisted',
+  automated: 'automated',
 } as const;

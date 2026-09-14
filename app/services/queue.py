@@ -1,16 +1,25 @@
-"""Очередь уведомлений поверх Valkey (ARCH-06).
+"""Очередь отложенной работы поверх Valkey (ARCH-06, M12).
 
-**Разделение ролей.** Строка в таблице ``notifications`` — источник истины о
-доставке; список в Valkey — сигнал воркеру «есть работа». Обратное распределение
-(очередь как единственное хранилище) означало бы, что перезапуск Valkey без
-сохранения теряет неотправленные уведомления безвозвратно, а отчитаться, что
-именно потеряно, невозможно.
+**Разделение ролей.** Строка в таблице — источник истины о работе; список в
+Valkey — сигнал воркеру «есть работа». Обратное распределение (очередь как
+единственное хранилище) означало бы, что перезапуск Valkey без сохранения
+теряет невыполненное безвозвратно, а отчитаться, что именно потеряно,
+невозможно.
 
-Отсюда следует и модель гарантий: **at-least-once**. Уведомление может быть
-отправлено дважды — например, если процесс умер после успешного вызова SMTP, но
-до фиксации статуса. Обратная гарантия (at-most-once) означала бы, что часть
-уведомлений не уходит вовсе, а для оповещения о нарушенном сроке это хуже, чем
-дубль.
+Очередей две: доставка уведомлений (``NOTIFICATIONS``) и операции в трекерах
+задач (``TRACKERS``). Отличаются они только именами ключей, поэтому ключи
+вынесены в параметр, а не размножены вместе с кодом: приём с ``ZREM`` ниже
+неочевиден, и второй его экземпляр рано или поздно разошёлся бы с первым.
+
+Отсюда следует и модель гарантий: **at-least-once по попытке**. Уведомление
+может быть отправлено дважды — например, если процесс умер после успешного
+вызова SMTP, но до фиксации статуса. Обратная гарантия (at-most-once) означала
+бы, что часть уведомлений не уходит вовсе, а для оповещения о нарушенном сроке
+это хуже, чем дубль.
+
+Для операций в трекерах дубль по *эффекту* недопустим — второй issue это не
+безобидная копия письма, — и защищает от него не очередь, а якорь-связь в базе
+(ADR-0012). Полагаться здесь на рассуждение про уведомления нельзя.
 
 **Структуры данных.**
 
@@ -19,14 +28,15 @@
 ``dead``    список недоставленных, ограниченный по длине, — для быстрого
             просмотра без запроса к базе.
 
-Захват уведомления в работу выполняется не здесь, а в базе — одним UPDATE с
-условием на текущий статус. Поэтому извлечение из списка не обязано быть
-атомарным вместе с началом обработки: два воркера, вынувшие один и тот же
-идентификатор, всё равно разойдутся на UPDATE, и отправит его ровно один.
+Захват работы выполняется не здесь, а в базе — одним UPDATE с условием на
+текущий статус. Поэтому извлечение из списка не обязано быть атомарным вместе с
+началом обработки: два воркера, вынувшие один и тот же идентификатор, всё равно
+разойдутся на UPDATE, и выполнит его ровно один.
 """
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, cast
 
 from valkey.exceptions import ValkeyError
@@ -35,10 +45,6 @@ if TYPE_CHECKING:
     from collections.abc import Awaitable, Iterable
 
     from valkey.asyncio import Valkey
-
-KEY_READY = "hd:notify:ready"
-KEY_DELAYED = "hd:notify:delayed"
-KEY_DEAD = "hd:notify:dead"
 
 # Сколько идентификаторов хранить в списке недоставленных. Список нужен для
 # беглого взгляда «что не ушло»; полная выборка живёт в базе и не ограничена.
@@ -78,51 +84,59 @@ def _as_ids(raw: object) -> list[int]:
     return ids
 
 
-async def push_ready(valkey: Valkey, ids: Iterable[int]) -> int:
-    """Поставить уведомления в конец очереди готовых."""
-    values = [str(value) for value in ids]
-    if not values:
-        return 0
-    await _awaited(valkey.rpush(KEY_READY, *values))
-    return len(values)
+@dataclass(frozen=True, slots=True)
+class Queue:
+    """Одна очередь: три ключа Valkey и операции над ними."""
+
+    ready: str
+    delayed: str
+    dead: str
+
+    async def push_ready(self, valkey: Valkey, ids: Iterable[int]) -> int:
+        """Поставить работу в конец очереди готовых."""
+        values = [str(value) for value in ids]
+        if not values:
+            return 0
+        await _awaited(valkey.rpush(self.ready, *values))
+        return len(values)
+
+    async def pop_ready(self, valkey: Valkey, count: int) -> list[int]:
+        """Забрать до ``count`` идентификаторов из головы очереди."""
+        return _as_ids(await _awaited(valkey.lpop(self.ready, count)))
+
+    async def schedule(self, valkey: Valkey, item_id: int, ready_at: float) -> None:
+        """Отложить работу до указанного момента (unix-время)."""
+        await valkey.zadd(self.delayed, {str(item_id): ready_at})
+
+    async def promote_due(self, valkey: Valkey, now: float, limit: int) -> list[int]:
+        """Перенести наступившее отложенное в очередь готовых.
+
+        Право на перенос даёт успешный ``ZREM``: он возвращает 1 тому, кто
+        удалил элемент, и 0 всем остальным. Так реплики воркера не дублируют
+        повтор, даже если выбрали один и тот же элемент.
+        """
+        candidates = _as_ids(
+            await valkey.zrangebyscore(self.delayed, "-inf", now, start=0, num=limit)
+        )
+        promoted = [value for value in candidates if await valkey.zrem(self.delayed, str(value))]
+        await self.push_ready(valkey, promoted)
+        return promoted
+
+    async def mark_dead(self, valkey: Valkey, item_id: int) -> None:
+        """Записать работу в список невыполненной."""
+        await _awaited(valkey.lpush(self.dead, str(item_id)))
+        await _awaited(valkey.ltrim(self.dead, 0, DEAD_LETTER_KEEP - 1))
+
+    async def dead_letters(self, valkey: Valkey, limit: int = 100) -> list[int]:
+        """Вернуть последнее невыполненное."""
+        return _as_ids(await _awaited(valkey.lrange(self.dead, 0, limit - 1)))
+
+    async def depth(self, valkey: Valkey) -> tuple[int, int]:
+        """Вернуть длину очереди готовых и число отложенных."""
+        ready = int(await _awaited(valkey.llen(self.ready)))
+        delayed = int(await _awaited(valkey.zcard(self.delayed)))
+        return ready, delayed
 
 
-async def pop_ready(valkey: Valkey, count: int) -> list[int]:
-    """Забрать до ``count`` идентификаторов из головы очереди."""
-    return _as_ids(await _awaited(valkey.lpop(KEY_READY, count)))
-
-
-async def schedule(valkey: Valkey, notification_id: int, ready_at: float) -> None:
-    """Отложить уведомление до указанного момента (unix-время)."""
-    await valkey.zadd(KEY_DELAYED, {str(notification_id): ready_at})
-
-
-async def promote_due(valkey: Valkey, now: float, limit: int) -> list[int]:
-    """Перенести наступившие отложенные уведомления в очередь готовых.
-
-    Право на перенос даёт успешный ``ZREM``: он возвращает 1 тому, кто удалил
-    элемент, и 0 всем остальным. Так реплики воркера не дублируют повтор, даже
-    если выбрали один и тот же элемент.
-    """
-    candidates = _as_ids(await valkey.zrangebyscore(KEY_DELAYED, "-inf", now, start=0, num=limit))
-    promoted = [value for value in candidates if await valkey.zrem(KEY_DELAYED, str(value))]
-    await push_ready(valkey, promoted)
-    return promoted
-
-
-async def mark_dead(valkey: Valkey, notification_id: int) -> None:
-    """Записать уведомление в список недоставленных."""
-    await _awaited(valkey.lpush(KEY_DEAD, str(notification_id)))
-    await _awaited(valkey.ltrim(KEY_DEAD, 0, DEAD_LETTER_KEEP - 1))
-
-
-async def dead_letters(valkey: Valkey, limit: int = 100) -> list[int]:
-    """Вернуть последние недоставленные уведомления."""
-    return _as_ids(await _awaited(valkey.lrange(KEY_DEAD, 0, limit - 1)))
-
-
-async def depth(valkey: Valkey) -> tuple[int, int]:
-    """Вернуть длину очереди готовых и число отложенных."""
-    ready = int(await _awaited(valkey.llen(KEY_READY)))
-    delayed = int(await _awaited(valkey.zcard(KEY_DELAYED)))
-    return ready, delayed
+NOTIFICATIONS = Queue("hd:notify:ready", "hd:notify:delayed", "hd:notify:dead")
+TRACKERS = Queue("hd:tracker:ready", "hd:tracker:delayed", "hd:tracker:dead")

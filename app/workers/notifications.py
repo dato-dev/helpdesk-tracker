@@ -24,8 +24,9 @@ from loguru import logger
 
 from app.core import metrics
 from app.core.clock import utcnow
-from app.domain.notifications import NotificationChannel, NotificationStatus, is_exhausted
-from app.domain.notifications import retry_delay as compute_retry_delay
+from app.domain.notifications import NotificationChannel, NotificationStatus
+from app.domain.retry import is_exhausted
+from app.domain.retry import retry_delay as compute_retry_delay
 from app.integrations.base import Delivery, DeliveryError, PermanentDeliveryError
 from app.repositories import notifications as repo
 from app.repositories import webhooks as webhooks_repo
@@ -36,7 +37,7 @@ if TYPE_CHECKING:
     from valkey.asyncio import Valkey
 
     from app.db.models import Notification
-    from app.domain.notifications import RetryPolicy
+    from app.domain.retry import RetryPolicy
     from app.integrations.base import SenderResolver
 
 # Источник разброса задержек. SystemRandom, а не обычный Random: разброс здесь
@@ -123,7 +124,7 @@ async def _fail(
             next_attempt_at=utcnow() + timedelta(seconds=delay),
             error=error,
         )
-        await queue.schedule(valkey, notification.id, ready_at)
+        await queue.NOTIFICATIONS.schedule(valkey, notification.id, ready_at)
         metrics.notifications_failed_total.labels(channel=channel, outcome="retry").inc()
         logger.warning(
             "Уведомление #{id} не доставлено, повтор через {delay:.0f} с: {reason}",
@@ -134,7 +135,7 @@ async def _fail(
         return
 
     await repo.mark_dead(db, notification, error=error)
-    await queue.mark_dead(valkey, notification.id)
+    await queue.NOTIFICATIONS.mark_dead(valkey, notification.id)
     metrics.notifications_failed_total.labels(channel=channel, outcome="dead").inc()
     logger.error(
         "Уведомление #{id} признано недоставляемым после {attempts} попыток: {reason}",
@@ -202,7 +203,7 @@ async def dispatch_batch(
     batch_size: int,
 ) -> int:
     """Обработать пачку готовых уведомлений. Возвращает число попыток."""
-    identifiers = await queue.pop_ready(valkey, batch_size)
+    identifiers = await queue.NOTIFICATIONS.pop_ready(valkey, batch_size)
     handled = 0
     for identifier in identifiers:
         notification = await repo.claim(db, identifier)
@@ -223,18 +224,18 @@ async def maintain(
     batch_size: int,
 ) -> int:
     """Вернуть в очередь отложенные, зависшие и осиротевшие уведомления."""
-    promoted = await queue.promote_due(valkey, utcnow().timestamp(), batch_size)
+    promoted = await queue.NOTIFICATIONS.promote_due(valkey, utcnow().timestamp(), batch_size)
 
     reclaimed = await repo.reclaim_stuck(db, claim_timeout=claim_timeout)
     if reclaimed:
-        await queue.push_ready(valkey, reclaimed)
+        await queue.NOTIFICATIONS.push_ready(valkey, reclaimed)
         logger.warning("Возвращено в очередь зависших уведомлений: {count}", count=len(reclaimed))
 
     # Строки, записанные в базу, но не попавшие в Valkey: в момент постановки он
     # был недоступен. Повторная постановка безопасна — захват отсеет дубли.
     orphans = await repo.pending_ids(db, stale_after=claim_timeout, limit=batch_size)
     if orphans:
-        await queue.push_ready(valkey, orphans)
+        await queue.NOTIFICATIONS.push_ready(valkey, orphans)
         logger.warning("Возвращено в очередь потерянных уведомлений: {count}", count=len(orphans))
 
     return len(promoted) + len(reclaimed) + len(orphans)
@@ -247,6 +248,6 @@ async def observe(db: AsyncSession, valkey: Valkey) -> None:
     Valkey — состояние очереди, а не запроса, и опрашивать её на каждый скрейп
     каждой реплики API незачем.
     """
-    ready, delayed = await queue.depth(valkey)
+    ready, delayed = await queue.NOTIFICATIONS.depth(valkey)
     metrics.notifications_queue_depth.set(ready + delayed)
     metrics.notifications_dead_total.set(await repo.count_by_status(db, NotificationStatus.DEAD))

@@ -104,3 +104,13 @@ class ChannelLinkOut(BaseModel):
     external_id: str
     display_name: str | None
     created_at: datetime
+
+
+class TrackerEventOut(BaseModel):
+    """Итог разбора вебхука трекера.
+
+    Возвращается трекеру в теле ответа: он его не читает, но при разборе
+    неполадки это первое, что видно в его собственном журнале доставок.
+    """
+
+    outcome: str = Field(description="Что сделано с событием: comment, status, echo, duplicate, …")

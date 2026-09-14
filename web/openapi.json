@@ -1,6 +1,114 @@
 {
   "components": {
     "schemas": {
+      "ActionIn": {
+        "additionalProperties": false,
+        "description": "Одно действие правила.",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/ActionKind"
+          },
+          "value": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "ActionIn",
+        "type": "object"
+      },
+      "ActionKind": {
+        "description": "Что правило делает с заявкой.\n\nЭскалации отдельным действием нет намеренно: она выражается сочетанием\n«поднять приоритет» и «уведомить», а ради чего конструктор и нужен.",
+        "enum": [
+          "set_priority",
+          "set_category",
+          "set_team",
+          "assign",
+          "notify"
+        ],
+        "title": "ActionKind",
+        "type": "string"
+      },
+      "ActionOut": {
+        "additionalProperties": false,
+        "description": "Действие в ответе.",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/ActionKind"
+          },
+          "value": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "ActionOut",
+        "type": "object"
+      },
+      "AgentOut": {
+        "description": "Строка отчёта по сотрудникам.",
+        "properties": {
+          "assigned": {
+            "title": "Assigned",
+            "type": "integer"
+          },
+          "avg_rating": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Rating"
+          },
+          "avg_resolution_hours": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Resolution Hours"
+          },
+          "full_name": {
+            "title": "Full Name",
+            "type": "string"
+          },
+          "ratings": {
+            "title": "Ratings",
+            "type": "integer"
+          },
+          "resolved": {
+            "title": "Resolved",
+            "type": "integer"
+          },
+          "user_id": {
+            "title": "User Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_id",
+          "full_name",
+          "assigned",
+          "resolved",
+          "ratings"
+        ],
+        "title": "AgentOut",
+        "type": "object"
+      },
       "AlertIn": {
         "description": "Один алерт в сообщении Alertmanager.\n\nПоля перечислены не все: из документа берётся только то, что нужно для\nинцидента. Остальное (``receiver``, ``externalURL``, ``groupLabels``)\nприходит и отбрасывается — описывать его значило бы обещать поддержку.",
         "properties": {
@@ -165,6 +273,314 @@
         "title": "AlertmanagerIn",
         "type": "object"
       },
+      "ArticleBrief": {
+        "description": "Статья в списке и в подсказке: без полного текста.",
+        "properties": {
+          "category_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Id"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "snippet": {
+            "title": "Snippet",
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/ArticleState"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "visibility": {
+            "$ref": "#/components/schemas/Visibility"
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "title",
+          "category_id",
+          "visibility",
+          "state",
+          "snippet",
+          "updated_at"
+        ],
+        "title": "ArticleBrief",
+        "type": "object"
+      },
+      "ArticleCreate": {
+        "description": "Новая статья.",
+        "examples": [
+          {
+            "body": "1. Откройте «Параметры» → «Принтеры»…",
+            "state": "draft",
+            "title": "Как подключить сетевой принтер",
+            "visibility": "public"
+          }
+        ],
+        "properties": {
+          "body": {
+            "minLength": 1,
+            "title": "Body",
+            "type": "string"
+          },
+          "category_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Id"
+          },
+          "slug": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 2,
+                "pattern": "^[a-z0-9][a-z0-9-]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slug"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ArticleState"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": {
+            "maxLength": 255,
+            "minLength": 3,
+            "title": "Title",
+            "type": "string"
+          },
+          "visibility": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Visibility"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "title",
+          "body"
+        ],
+        "title": "ArticleCreate",
+        "type": "object"
+      },
+      "ArticleOut": {
+        "description": "Статья целиком.",
+        "properties": {
+          "body": {
+            "title": "Body",
+            "type": "string"
+          },
+          "category_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Id"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "published_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published At"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/ArticleState"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          },
+          "visibility": {
+            "$ref": "#/components/schemas/Visibility"
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "title",
+          "body",
+          "category_id",
+          "visibility",
+          "state",
+          "version",
+          "published_at",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "ArticleOut",
+        "type": "object"
+      },
+      "ArticleState": {
+        "description": "Состояние статьи в её жизненном цикле.",
+        "enum": [
+          "draft",
+          "published",
+          "archived"
+        ],
+        "title": "ArticleState",
+        "type": "string"
+      },
+      "ArticleUpdate": {
+        "description": "Изменение статьи.\n\nОтдельная схема, а не переиспользование ``ArticleCreate``: иначе правка\nназвания позволяла бы заодно подменить автора и историю (SEC-11).",
+        "properties": {
+          "body": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Body"
+          },
+          "category_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Id"
+          },
+          "slug": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 2,
+                "pattern": "^[a-z0-9][a-z0-9-]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slug"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ArticleState"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "minLength": 3,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Версия, которую видел редактор",
+            "title": "Version"
+          },
+          "visibility": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Visibility"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "ArticleUpdate",
+        "type": "object"
+      },
       "AuditAction": {
         "description": "Категория записи журнала.\n\nОтвечает на вопрос «что произошло», тогда как ``field`` отвечает «что\nименно изменилось». Без категории смена исполнителя и смена приоритета\nотличались бы только именем поля, и построить ленту событий заявки, не зная\nзаранее всех имён колонок, было бы нельзя.",
         "enum": [
@@ -174,7 +590,10 @@
           "assigned",
           "commented",
           "routed",
-          "sla_breached"
+          "sla_breached",
+          "triaged",
+          "ai_assisted",
+          "automated"
         ],
         "title": "AuditAction",
         "type": "string"
@@ -198,6 +617,82 @@
           "state"
         ],
         "title": "AuthorizeOut",
+        "type": "object"
+      },
+      "CalendarIn": {
+        "additionalProperties": false,
+        "description": "Календарь вместе с недельным расписанием.\n\nРасписание передаётся целиком: его правят как единое целое, и частичное\nобновление оставило бы вторник от прежней версии, а среду от новой.",
+        "properties": {
+          "name": {
+            "maxLength": 100,
+            "minLength": 2,
+            "title": "Name",
+            "type": "string"
+          },
+          "timezone": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Timezone",
+            "type": "string"
+          },
+          "workdays": {
+            "items": {
+              "$ref": "#/components/schemas/WorkdayIn"
+            },
+            "title": "Workdays",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "timezone",
+          "workdays"
+        ],
+        "title": "CalendarIn",
+        "type": "object"
+      },
+      "CalendarOut": {
+        "description": "Календарь целиком.",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "holidays": {
+            "items": {
+              "$ref": "#/components/schemas/HolidayOut"
+            },
+            "title": "Holidays",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "timezone": {
+            "title": "Timezone",
+            "type": "string"
+          },
+          "workdays": {
+            "items": {
+              "$ref": "#/components/schemas/WorkdayOut"
+            },
+            "title": "Workdays",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "timezone",
+          "created_at"
+        ],
+        "title": "CalendarOut",
         "type": "object"
       },
       "CallbackIn": {
@@ -306,6 +801,77 @@
         "title": "CategoryOut",
         "type": "object"
       },
+      "CategoryStatOut": {
+        "description": "Распределение по категориям.",
+        "properties": {
+          "breached": {
+            "title": "Breached",
+            "type": "integer"
+          },
+          "category_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Id"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "total",
+          "breached"
+        ],
+        "title": "CategoryStatOut",
+        "type": "object"
+      },
+      "ChangeOut": {
+        "description": "Одно изменение, которое сделало бы правило.",
+        "properties": {
+          "field": {
+            "title": "Field",
+            "type": "string"
+          },
+          "new_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Value"
+          },
+          "old_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Old Value"
+          }
+        },
+        "required": [
+          "field"
+        ],
+        "title": "ChangeOut",
+        "type": "object"
+      },
       "ChannelKind": {
         "description": "Внешняя учётная запись, привязываемая к пользователю системы.\n\nОтделено от ``ProviderKind``: там источники личности, которым мы доверяем\nпроверку пароля, здесь — способы связаться и опознать собеседника. Смешивать\nих нельзя: привязка Telegram не должна давать вход в систему.",
         "enum": [
@@ -372,6 +938,35 @@
         "title": "ChannelLinkOut",
         "type": "object"
       },
+      "ClassSuggestion": {
+        "description": "Предложение классификатора по одному полю.\n\n``support`` и ``total`` показываются человеку вместе с уверенностью: «3 из\n5 похожих заявок» объясняет решение лучше, чем «0.62».",
+        "properties": {
+          "confidence": {
+            "title": "Confidence",
+            "type": "number"
+          },
+          "support": {
+            "title": "Support",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "value": {
+            "title": "Value",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "value",
+          "confidence",
+          "support",
+          "total"
+        ],
+        "title": "ClassSuggestion",
+        "type": "object"
+      },
       "CommentCreate": {
         "description": "Новый комментарий. ``author_id`` берётся из токена (SEC-02).",
         "properties": {
@@ -433,6 +1028,115 @@
         "title": "CommentOut",
         "type": "object"
       },
+      "ConditionField": {
+        "description": "Поля, по которым проверяется заявка.\n\nНабор явный: свободная строка в имени поля означала бы, что опечатка\nобнаруживается на живой заявке, а не в форме.",
+        "enum": [
+          "status",
+          "priority_id",
+          "category_id",
+          "team_id",
+          "assignee_id",
+          "source",
+          "subject",
+          "minutes_since_created",
+          "minutes_since_updated",
+          "minutes_without_reply"
+        ],
+        "title": "ConditionField",
+        "type": "string"
+      },
+      "ConditionIn": {
+        "additionalProperties": false,
+        "description": "Одна проверка правила.",
+        "properties": {
+          "field": {
+            "$ref": "#/components/schemas/ConditionField"
+          },
+          "operator": {
+            "$ref": "#/components/schemas/Operator"
+          },
+          "value": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "field",
+          "operator"
+        ],
+        "title": "ConditionIn",
+        "type": "object"
+      },
+      "ConditionOut": {
+        "additionalProperties": false,
+        "description": "Проверка в ответе.",
+        "properties": {
+          "field": {
+            "$ref": "#/components/schemas/ConditionField"
+          },
+          "operator": {
+            "$ref": "#/components/schemas/Operator"
+          },
+          "value": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "field",
+          "operator"
+        ],
+        "title": "ConditionOut",
+        "type": "object"
+      },
+      "CountOut": {
+        "description": "Пара «код — количество» для справочных разрезов.",
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "code",
+          "total"
+        ],
+        "title": "CountOut",
+        "type": "object"
+      },
+      "DayOut": {
+        "description": "Точка динамики.",
+        "properties": {
+          "created": {
+            "title": "Created",
+            "type": "integer"
+          },
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "resolved": {
+            "title": "Resolved",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "day",
+          "created",
+          "resolved"
+        ],
+        "title": "DayOut",
+        "type": "object"
+      },
       "ExternalIdentityOut": {
         "description": "Связь учётной записи с личностью во внешнем каталоге.",
         "properties": {
@@ -486,6 +1190,105 @@
           "last_login_at"
         ],
         "title": "ExternalIdentityOut",
+        "type": "object"
+      },
+      "GeneratedOut": {
+        "description": "Ответ генеративной модели (M14).\n\n``text`` — черновик или сводка. Это предложение, а не решение: в заявку оно\nне попадает, пока сотрудник сам его не отправит.\n\n``model`` возвращается вместе с текстом намеренно: по нему видно, чем\nпорождён ответ, и он же записан в журнал заявки.",
+        "properties": {
+          "based_on": {
+            "items": {
+              "$ref": "#/components/schemas/SimilarTicket"
+            },
+            "title": "Based On",
+            "type": "array"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "model"
+        ],
+        "title": "GeneratedOut",
+        "type": "object"
+      },
+      "GitHubSettingsIn": {
+        "description": "Параметры установки GitHub App.\n\nПерсональный токен не поддерживается намеренно: права приложения ограничены\nвыбранными репозиториями и выданы организацией, а не человеком, — при его\nувольнении интеграция продолжает работать.",
+        "properties": {
+          "app_id": {
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "App Id",
+            "type": "string"
+          },
+          "installation_id": {
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Installation Id",
+            "type": "string"
+          },
+          "private_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "PEM; пусто — оставить прежний",
+            "title": "Private Key"
+          }
+        },
+        "required": [
+          "app_id",
+          "installation_id"
+        ],
+        "title": "GitHubSettingsIn",
+        "type": "object"
+      },
+      "GitHubSettingsOut": {
+        "description": "Параметры установки без приватного ключа.",
+        "properties": {
+          "app_id": {
+            "title": "App Id",
+            "type": "string"
+          },
+          "installation_id": {
+            "title": "Installation Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "app_id",
+          "installation_id"
+        ],
+        "title": "GitHubSettingsOut",
+        "type": "object"
+      },
+      "GitLabSettingsIn": {
+        "description": "Токен доступа к проекту GitLab.\n\nТокен проекта, а не персональный: он принадлежит проекту, а не человеку, и\nпереживает его увольнение. Интеграции достаточно области ``api`` на одном\nпроекте.",
+        "properties": {
+          "token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Пусто — оставить прежний",
+            "title": "Token"
+          }
+        },
+        "title": "GitLabSettingsIn",
         "type": "object"
       },
       "HistoryOut": {
@@ -573,6 +1376,186 @@
           "created_at"
         ],
         "title": "HistoryOut",
+        "type": "object"
+      },
+      "HolidayIn": {
+        "additionalProperties": false,
+        "description": "Исключение календаря: праздник или перенос рабочего дня.",
+        "properties": {
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "ends_at": {
+            "anyOf": [
+              {
+                "format": "time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ends At"
+          },
+          "is_working": {
+            "default": false,
+            "title": "Is Working",
+            "type": "boolean"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "starts_at": {
+            "anyOf": [
+              {
+                "format": "time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Starts At"
+          }
+        },
+        "required": [
+          "day",
+          "name"
+        ],
+        "title": "HolidayIn",
+        "type": "object"
+      },
+      "HolidayOut": {
+        "additionalProperties": false,
+        "description": "Исключение в ответе.",
+        "properties": {
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "ends_at": {
+            "anyOf": [
+              {
+                "format": "time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ends At"
+          },
+          "is_working": {
+            "default": false,
+            "title": "Is Working",
+            "type": "boolean"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "starts_at": {
+            "anyOf": [
+              {
+                "format": "time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Starts At"
+          }
+        },
+        "required": [
+          "day",
+          "name"
+        ],
+        "title": "HolidayOut",
+        "type": "object"
+      },
+      "JiraSettingsIn": {
+        "description": "Параметры доступа к проекту Jira.\n\nАдрес почты заполняется для облака: там токен предъявляется вместе с ним\nкак Basic. В Data Center он не нужен — токен уходит как Bearer.",
+        "properties": {
+          "close_transition": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Имя или идентификатор перехода в завершающий статус; пусто — найти самим",
+            "title": "Close Transition"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Для облака; пусто — Data Center",
+            "title": "Email"
+          },
+          "token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Пусто — оставить прежний",
+            "title": "Token"
+          }
+        },
+        "title": "JiraSettingsIn",
+        "type": "object"
+      },
+      "JiraSettingsOut": {
+        "description": "Параметры доступа к Jira без токена.",
+        "properties": {
+          "close_transition": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Close Transition"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          }
+        },
+        "required": [
+          "email",
+          "close_transition"
+        ],
+        "title": "JiraSettingsOut",
         "type": "object"
       },
       "LdapSettingsIn": {
@@ -838,6 +1821,128 @@
         ],
         "title": "LdapSettingsOut",
         "type": "object"
+      },
+      "LinkIn": {
+        "description": "Запрос на заведение задачи по заявке.",
+        "properties": {
+          "connection_id": {
+            "title": "Connection Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "connection_id"
+        ],
+        "title": "LinkIn",
+        "type": "object"
+      },
+      "LinkKind": {
+        "description": "Что именно связано с заявкой.\n\n``merge_request`` покрывает и pull request GitHub: это одна сущность под\nдвумя именами, и заводить для неё второе значение значило бы требовать от\nкаждого читающего кода помнить, какое из них про какой трекер.",
+        "enum": [
+          "issue",
+          "merge_request"
+        ],
+        "title": "LinkKind",
+        "type": "string"
+      },
+      "LinkOut": {
+        "description": "Связь заявки с задачей трекера.",
+        "properties": {
+          "connection_id": {
+            "title": "Connection Id",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "external_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Id"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/LinkKind"
+          },
+          "last_synced_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Synced At"
+          },
+          "state": {
+            "$ref": "#/components/schemas/LinkState"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "tracker_name": {
+            "title": "Tracker Name",
+            "type": "string"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          }
+        },
+        "required": [
+          "id",
+          "connection_id",
+          "tracker_name",
+          "kind",
+          "state",
+          "external_id",
+          "url",
+          "title",
+          "last_synced_at",
+          "created_at"
+        ],
+        "title": "LinkOut",
+        "type": "object"
+      },
+      "LinkState": {
+        "description": "Состояние связанной задачи на стороне трекера.\n\n``unknown`` — не «ошибка», а «мы ещё не знаем»: связь заведена, но ответа\nот трекера пока не было.",
+        "enum": [
+          "pending",
+          "open",
+          "closed",
+          "merged",
+          "unknown"
+        ],
+        "title": "LinkState",
+        "type": "string"
       },
       "LivenessOut": {
         "description": "Ответ пробы живости.",
@@ -1202,6 +2307,52 @@
         "title": "OidcSettingsOut",
         "type": "object"
       },
+      "Operator": {
+        "description": "Способ сравнения значения поля с заданным.",
+        "enum": [
+          "eq",
+          "ne",
+          "gte",
+          "lte",
+          "contains",
+          "is_empty",
+          "is_not_empty"
+        ],
+        "title": "Operator",
+        "type": "string"
+      },
+      "Page_ArticleBrief_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ArticleBrief"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "description": "Общее число записей, удовлетворяющих фильтру",
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Page[ArticleBrief]",
+        "type": "object"
+      },
       "Page_NotificationOut_": {
         "properties": {
           "items": {
@@ -1392,6 +2543,32 @@
           "offset"
         ],
         "title": "Page[WebhookOut]",
+        "type": "object"
+      },
+      "PreviewOut": {
+        "description": "Заявка, попавшая под правило при «сухом прогоне».\n\n``changes`` пуст, когда заявка уже в нужном состоянии: правило совпало, но\nменять нечего. Это осмысленный результат, а не пустой ответ.",
+        "properties": {
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/ChangeOut"
+            },
+            "title": "Changes",
+            "type": "array"
+          },
+          "subject": {
+            "title": "Subject",
+            "type": "string"
+          },
+          "ticket_id": {
+            "title": "Ticket Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ticket_id",
+          "subject"
+        ],
+        "title": "PreviewOut",
         "type": "object"
       },
       "PriorityOut": {
@@ -1872,6 +3049,123 @@
         "title": "ProviderUpdate",
         "type": "object"
       },
+      "RatingIn": {
+        "additionalProperties": false,
+        "description": "Оценка заявителя.",
+        "properties": {
+          "comment": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment"
+          },
+          "score": {
+            "maximum": 5.0,
+            "minimum": 1.0,
+            "title": "Score",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "score"
+        ],
+        "title": "RatingIn",
+        "type": "object"
+      },
+      "RatingOut": {
+        "description": "Оценка в ответе.",
+        "properties": {
+          "comment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "score": {
+            "title": "Score",
+            "type": "integer"
+          },
+          "ticket_id": {
+            "title": "Ticket Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ticket_id",
+          "score",
+          "created_at"
+        ],
+        "title": "RatingOut",
+        "type": "object"
+      },
+      "RatingRowOut": {
+        "description": "Оценка вместе с заявкой — для отчёта.",
+        "properties": {
+          "agent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent"
+          },
+          "comment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "score": {
+            "title": "Score",
+            "type": "integer"
+          },
+          "subject": {
+            "title": "Subject",
+            "type": "string"
+          },
+          "ticket_id": {
+            "title": "Ticket Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ticket_id",
+          "subject",
+          "score",
+          "created_at"
+        ],
+        "title": "RatingRowOut",
+        "type": "object"
+      },
       "ReadinessOut": {
         "description": "Ответ пробы готовности с разбивкой по зависимостям.",
         "properties": {
@@ -1941,6 +3235,71 @@
         "title": "RegisterIn",
         "type": "object"
       },
+      "ReportOut": {
+        "description": "Отчёт целиком.",
+        "properties": {
+          "agents": {
+            "items": {
+              "$ref": "#/components/schemas/AgentOut"
+            },
+            "title": "Agents",
+            "type": "array"
+          },
+          "categories": {
+            "items": {
+              "$ref": "#/components/schemas/CategoryStatOut"
+            },
+            "title": "Categories",
+            "type": "array"
+          },
+          "days": {
+            "title": "Days",
+            "type": "integer"
+          },
+          "dynamics": {
+            "items": {
+              "$ref": "#/components/schemas/DayOut"
+            },
+            "title": "Dynamics",
+            "type": "array"
+          },
+          "priorities": {
+            "items": {
+              "$ref": "#/components/schemas/CountOut"
+            },
+            "title": "Priorities",
+            "type": "array"
+          },
+          "since": {
+            "format": "date-time",
+            "title": "Since",
+            "type": "string"
+          },
+          "statuses": {
+            "items": {
+              "$ref": "#/components/schemas/CountOut"
+            },
+            "title": "Statuses",
+            "type": "array"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/SummaryOut"
+          },
+          "until": {
+            "format": "date-time",
+            "title": "Until",
+            "type": "string"
+          }
+        },
+        "required": [
+          "since",
+          "until",
+          "days",
+          "summary"
+        ],
+        "title": "ReportOut",
+        "type": "object"
+      },
       "RoleOut": {
         "description": "Роль из справочника.",
         "properties": {
@@ -1960,9 +3319,147 @@
         "title": "RoleOut",
         "type": "object"
       },
+      "RuleIn": {
+        "additionalProperties": false,
+        "description": "Правило целиком.\n\nУсловия и действия передаются вместе с правилом: правят его как единое\nцелое, и частичное обновление оставило бы условие от прежней версии рядом с\nдействием от новой.",
+        "properties": {
+          "actions": {
+            "items": {
+              "$ref": "#/components/schemas/ActionIn"
+            },
+            "title": "Actions",
+            "type": "array"
+          },
+          "conditions": {
+            "items": {
+              "$ref": "#/components/schemas/ConditionIn"
+            },
+            "title": "Conditions",
+            "type": "array"
+          },
+          "is_active": {
+            "default": true,
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 2,
+            "title": "Name",
+            "type": "string"
+          },
+          "position": {
+            "default": 0,
+            "maximum": 1000.0,
+            "minimum": 0.0,
+            "title": "Position",
+            "type": "integer"
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/TriggerKind"
+          }
+        },
+        "required": [
+          "name",
+          "trigger",
+          "actions"
+        ],
+        "title": "RuleIn",
+        "type": "object"
+      },
+      "RuleOut": {
+        "description": "Правило в ответе.",
+        "properties": {
+          "actions": {
+            "items": {
+              "$ref": "#/components/schemas/ActionOut"
+            },
+            "title": "Actions",
+            "type": "array"
+          },
+          "conditions": {
+            "items": {
+              "$ref": "#/components/schemas/ConditionOut"
+            },
+            "title": "Conditions",
+            "type": "array"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "position": {
+            "title": "Position",
+            "type": "integer"
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/TriggerKind"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "trigger",
+          "is_active",
+          "position",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "RuleOut",
+        "type": "object"
+      },
+      "RunOut": {
+        "description": "След применения правила к заявке.",
+        "properties": {
+          "applied_at": {
+            "format": "date-time",
+            "title": "Applied At",
+            "type": "string"
+          },
+          "rule": {
+            "title": "Rule",
+            "type": "string"
+          }
+        },
+        "required": [
+          "rule",
+          "applied_at"
+        ],
+        "title": "RunOut",
+        "type": "object"
+      },
       "SLAIn": {
         "description": "Политика SLA.",
         "properties": {
+          "calendar_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Calendar Id"
+          },
           "first_response_mins": {
             "exclusiveMinimum": 0.0,
             "title": "First Response Mins",
@@ -1991,6 +3488,17 @@
       "SLAOut": {
         "description": "Политика SLA с идентификатором.",
         "properties": {
+          "calendar_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Calendar Id"
+          },
           "first_response_mins": {
             "exclusiveMinimum": 0.0,
             "title": "First Response Mins",
@@ -2019,6 +3527,53 @@
           "id"
         ],
         "title": "SLAOut",
+        "type": "object"
+      },
+      "SimilarTicket": {
+        "description": "Похожая заявка в ответе.\n\nКраткое представление, а не ``TicketOut``: подсказка показывает список из\nнескольких строк, и тащить в неё справочники, сроки и участников незачем.",
+        "properties": {
+          "category_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Id"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "distance": {
+            "title": "Distance",
+            "type": "number"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "status_id": {
+            "title": "Status Id",
+            "type": "integer"
+          },
+          "subject": {
+            "title": "Subject",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "subject",
+          "status_id",
+          "category_id",
+          "created_at",
+          "distance"
+        ],
+        "title": "SimilarTicket",
         "type": "object"
       },
       "StatusIn": {
@@ -2070,6 +3625,57 @@
           "id"
         ],
         "title": "StatusOut",
+        "type": "object"
+      },
+      "SummaryOut": {
+        "description": "Сводные показатели за период.\n\nЧасы календарные: величина отвечает на вопрос заявителя «сколько я ждал», а\nждал он и ночью. Нарушения срока при этом считает рабочий календарь — их\nотметки поставил контроль SLA (ADR-0018).",
+        "properties": {
+          "avg_first_response_hours": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg First Response Hours"
+          },
+          "avg_resolution_hours": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Resolution Hours"
+          },
+          "breached": {
+            "title": "Breached",
+            "type": "integer"
+          },
+          "breached_share": {
+            "title": "Breached Share",
+            "type": "number"
+          },
+          "created": {
+            "title": "Created",
+            "type": "integer"
+          },
+          "resolved": {
+            "title": "Resolved",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "created",
+          "resolved",
+          "breached",
+          "breached_share"
+        ],
+        "title": "SummaryOut",
         "type": "object"
       },
       "SyncReportOut": {
@@ -2400,6 +4006,29 @@
           "priority_id"
         ],
         "title": "TicketCreate",
+        "type": "object"
+      },
+      "TicketDraft": {
+        "additionalProperties": false,
+        "description": "Текст ещё не созданной заявки — вход поиска дубликатов.",
+        "properties": {
+          "body": {
+            "default": "",
+            "maxLength": 10000,
+            "title": "Body",
+            "type": "string"
+          },
+          "subject": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Subject",
+            "type": "string"
+          }
+        },
+        "required": [
+          "subject"
+        ],
+        "title": "TicketDraft",
         "type": "object"
       },
       "TicketEvent": {
@@ -2770,6 +4399,448 @@
         "title": "TokenOut",
         "type": "object"
       },
+      "TrackerCheckOut": {
+        "description": "Итог проверки соединения.",
+        "properties": {
+          "account_id": {
+            "description": "Учётная запись, от имени которой мы ходим в трекер",
+            "title": "Account Id",
+            "type": "string"
+          },
+          "login": {
+            "title": "Login",
+            "type": "string"
+          },
+          "project": {
+            "title": "Project",
+            "type": "string"
+          }
+        },
+        "required": [
+          "account_id",
+          "login",
+          "project"
+        ],
+        "title": "TrackerCheckOut",
+        "type": "object"
+      },
+      "TrackerEventOut": {
+        "description": "Итог разбора вебхука трекера.\n\nВозвращается трекеру в теле ответа: он его не читает, но при разборе\nнеполадки это первое, что видно в его собственном журнале доставок.",
+        "properties": {
+          "outcome": {
+            "description": "Что сделано с событием: comment, status, echo, duplicate, …",
+            "title": "Outcome",
+            "type": "string"
+          }
+        },
+        "required": [
+          "outcome"
+        ],
+        "title": "TrackerEventOut",
+        "type": "object"
+      },
+      "TrackerIn": {
+        "description": "Новое подключение к трекеру.",
+        "examples": [
+          {
+            "base_url": "https://api.github.com",
+            "code": "backend-github",
+            "github": {
+              "app_id": "123456",
+              "installation_id": "7890123",
+              "private_key": "-----BEGIN RSA PRIVATE KEY-----\n…"
+            },
+            "kind": "github",
+            "name": "Бэкенд на GitHub",
+            "project": "team/backend",
+            "webhook_secret": "сгенерируйте длинную случайную строку"
+          }
+        ],
+        "properties": {
+          "base_url": {
+            "maxLength": 500,
+            "minLength": 8,
+            "title": "Base Url",
+            "type": "string"
+          },
+          "code": {
+            "description": "Код в адресе вебхука: /integrations/trackers/{code}",
+            "maxLength": 64,
+            "minLength": 2,
+            "pattern": "^[a-z0-9][a-z0-9-]*$",
+            "title": "Code",
+            "type": "string"
+          },
+          "comments_internal": {
+            "default": true,
+            "title": "Comments Internal",
+            "type": "boolean"
+          },
+          "github": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GitHubSettingsIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gitlab": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GitLabSettingsIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "jira": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JiraSettingsIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kind": {
+            "$ref": "#/components/schemas/TrackerKind"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 2,
+            "title": "Name",
+            "type": "string"
+          },
+          "project": {
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Project",
+            "type": "string"
+          },
+          "sync_status": {
+            "default": true,
+            "title": "Sync Status",
+            "type": "boolean"
+          },
+          "webhook_secret": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 16,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Webhook Secret"
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "kind",
+          "base_url",
+          "project"
+        ],
+        "title": "TrackerIn",
+        "type": "object"
+      },
+      "TrackerKind": {
+        "description": "Вид внешнего трекера.\n\nОтделён от ``ProviderKind`` и ``ChannelKind``: там источники личности и\nспособы связаться с человеком, здесь — системы, где живёт работа.",
+        "enum": [
+          "gitlab",
+          "github",
+          "jira"
+        ],
+        "title": "TrackerKind",
+        "type": "string"
+      },
+      "TrackerOut": {
+        "description": "Подключение к трекеру. Секреты не возвращаются.",
+        "properties": {
+          "account_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Id"
+          },
+          "base_url": {
+            "title": "Base Url",
+            "type": "string"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "comments_internal": {
+            "title": "Comments Internal",
+            "type": "boolean"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "github": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GitHubSettingsOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "has_gitlab_token": {
+            "title": "Has Gitlab Token",
+            "type": "boolean"
+          },
+          "has_webhook_secret": {
+            "title": "Has Webhook Secret",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "jira": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JiraSettingsOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kind": {
+            "$ref": "#/components/schemas/TrackerKind"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "project": {
+            "title": "Project",
+            "type": "string"
+          },
+          "sync_status": {
+            "title": "Sync Status",
+            "type": "boolean"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "kind",
+          "is_active",
+          "base_url",
+          "project",
+          "has_webhook_secret",
+          "account_id",
+          "comments_internal",
+          "sync_status",
+          "github",
+          "has_gitlab_token",
+          "jira",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "TrackerOut",
+        "type": "object"
+      },
+      "TrackerUpdate": {
+        "description": "Изменение подключения.\n\nОтдельная схема, а не переиспользование ``TrackerIn``: вид трекера менять\nнельзя — вместе с ним поменялся бы смысл всех дочерних параметров и всех\nуже заведённых связей (SEC-11).",
+        "properties": {
+          "base_url": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 8,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Url"
+          },
+          "comments_internal": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comments Internal"
+          },
+          "github": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GitHubSettingsIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gitlab": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GitLabSettingsIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "is_active": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Active"
+          },
+          "jira": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JiraSettingsIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 2,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "project": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project"
+          },
+          "sync_status": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sync Status"
+          },
+          "webhook_secret": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 16,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Webhook Secret"
+          }
+        },
+        "title": "TrackerUpdate",
+        "type": "object"
+      },
+      "TriageOut": {
+        "description": "Разбор заявки классификатором.\n\nСоседи возвращаются и тогда, когда уверенности не хватило: «архив не знает,\nно вот что нашлось» полезнее пустого ответа.",
+        "properties": {
+          "assistant_available": {
+            "default": false,
+            "title": "Assistant Available",
+            "type": "boolean"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ClassSuggestion"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "neighbours": {
+            "items": {
+              "$ref": "#/components/schemas/SimilarTicket"
+            },
+            "title": "Neighbours",
+            "type": "array"
+          },
+          "priority": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ClassSuggestion"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "TriageOut",
+        "type": "object"
+      },
+      "TriggerKind": {
+        "description": "Что запускает правило.",
+        "enum": [
+          "created",
+          "updated",
+          "time_elapsed",
+          "no_reply"
+        ],
+        "title": "TriggerKind",
+        "type": "string"
+      },
       "UserOut": {
         "description": "Представление пользователя.",
         "properties": {
@@ -2834,6 +4905,56 @@
         ],
         "title": "UserRoleOut",
         "type": "object"
+      },
+      "VersionOut": {
+        "description": "Снимок статьи в истории.",
+        "properties": {
+          "author_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Author Id"
+          },
+          "body": {
+            "title": "Body",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "title",
+          "body",
+          "created_at"
+        ],
+        "title": "VersionOut",
+        "type": "object"
+      },
+      "Visibility": {
+        "description": "Кому статья предназначена.\n\nОтделено от состояния намеренно: внутренняя статья существует и работает,\nпросто не для заявителя, — а черновик не существует ни для кого, кроме\nредактора.",
+        "enum": [
+          "public",
+          "internal"
+        ],
+        "title": "Visibility",
+        "type": "string"
       },
       "WebhookCreated": {
         "description": "Созданная подписка вместе с секретом подписи.\n\nЕдинственное место, где секрет уходит наружу. Значение нужно сохранить у\nполучателя сразу: повторно его не покажут, а забытый секрет заменяется\nротацией.",
@@ -3046,6 +5167,64 @@
         },
         "title": "WebhookUpdate",
         "type": "object"
+      },
+      "WorkdayIn": {
+        "additionalProperties": false,
+        "description": "Рабочий интервал одного дня недели.",
+        "properties": {
+          "ends_at": {
+            "format": "time",
+            "title": "Ends At",
+            "type": "string"
+          },
+          "starts_at": {
+            "format": "time",
+            "title": "Starts At",
+            "type": "string"
+          },
+          "weekday": {
+            "maximum": 6.0,
+            "minimum": 0.0,
+            "title": "Weekday",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "weekday",
+          "starts_at",
+          "ends_at"
+        ],
+        "title": "WorkdayIn",
+        "type": "object"
+      },
+      "WorkdayOut": {
+        "additionalProperties": false,
+        "description": "Рабочий интервал в ответе.",
+        "properties": {
+          "ends_at": {
+            "format": "time",
+            "title": "Ends At",
+            "type": "string"
+          },
+          "starts_at": {
+            "format": "time",
+            "title": "Starts At",
+            "type": "string"
+          },
+          "weekday": {
+            "maximum": 6.0,
+            "minimum": 0.0,
+            "title": "Weekday",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "weekday",
+          "starts_at",
+          "ends_at"
+        ],
+        "title": "WorkdayOut",
+        "type": "object"
       }
     },
     "securitySchemes": {
@@ -3060,10 +5239,340 @@
     "description": "\nAPI системы автоматизации службы технической поддержки.\n\n## Аутентификация\n\nДва пути: локальный пароль и вход через внешнего провайдера (OIDC). У учётной\nзаписи, заведённой каталогом при первом входе, локального пароля нет, и вход по\nпаролю для неё невозможен.\n\n`POST /api/v1/auth/login` возвращает access-токен со сроком жизни 15 минут;\nrefresh-токен уходит в httpOnly-cookie и обновляется ротацией — повторное\nиспользование уже потраченного refresh-токена завершает всю сессию. Access-токен\nпредъявляется в заголовке `Authorization: Bearer <token>`.\n\nВход через провайдера: `GET /auth/sso/providers` перечисляет доступные,\n`POST /auth/sso/{code}/authorize` возвращает адрес перехода, а\n`POST /auth/sso/callback` меняет полученный код на сессию системы. Обмен идёт по\nAuthorization Code Flow с PKCE; `state`, `nonce` и `code_verifier` проверяются.\n\nВсе маршруты, кроме `/auth/login`, `/auth/register`, `/auth/refresh`,\n`/auth/sso/*` и служебных проб, требуют токен.\n\n## Права\n\n| Роль | Что доступно |\n|---|---|\n| `user` | только собственные заявки; внутренние заметки не видны |\n| `agent` | все заявки, внутренние заметки, смена статуса и исполнителя |\n| `admin` | дополнительно справочники, команды, подписки webhook, роли |\n\n## Ошибки\n\nЕдиный формат — RFC 9457 (`application/problem+json`). Поле `type` ссылается на\nраздел документации, `detail` содержит текст для человека. Ошибки валидации\nдополнительно несут массив `errors` с указанием полей.\n\n## Постраничная выдача\n\nСписочные методы возвращают `{items, total, limit, offset}` и принимают `limit`\n(1..200) и `offset`. Справочники фиксированного размера отдаются массивом.\n\n## События\n\n`GET /api/v1/events/stream` — поток Server-Sent Events, отфильтрованный по\nправам получателя. Для интеграций предусмотрены исходящие webhook с подписью\nHMAC-SHA256: заголовок `X-Helpdesk-Signature` содержит `sha256=<hex>` от строки\n`<timestamp>.<тело запроса>`, отметка времени — в `X-Helpdesk-Timestamp`.\n",
     "summary": "API системы автоматизации службы технической поддержки",
     "title": "HelpDesk API",
-    "version": "2.1.0"
+    "version": "2.2.0"
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/analytics/export/{report}": {
+      "get": {
+        "description": "Выгрузить один из разрезов отчёта.\n\nРазделитель — точка с запятой, дробная часть — через запятую: Excel в\nрусской локали иначе складывает строку в одну ячейку и считает числа\nтекстом.",
+        "operationId": "exportReport",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "report",
+            "required": true,
+            "schema": {
+              "title": "Report",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Период в днях",
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "description": "Период в днях",
+              "maximum": 366,
+              "minimum": 1,
+              "title": "Days",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {}
+            },
+            "description": "CSV с меткой порядка байт"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Ошибка запроса (RFC 9457)"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Внутренняя ошибка (RFC 9457)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Выгрузка отчёта в CSV",
+        "tags": [
+          "analytics"
+        ]
+      }
+    },
+    "/api/v1/analytics/ratings": {
+      "get": {
+        "description": "Вернуть оценки за период вместе с заявками.",
+        "operationId": "listRatings",
+        "parameters": [
+          {
+            "description": "Период в днях",
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "description": "Период в днях",
+              "maximum": 366,
+              "minimum": 1,
+              "title": "Days",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RatingRowOut"
+                  },
+                  "title": "Response Listratings",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Ошибка запроса (RFC 9457)"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Внутренняя ошибка (RFC 9457)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Оценки заявителей",
+        "tags": [
+          "analytics"
+        ]
+      }
+    },
+    "/api/v1/analytics/report": {
+      "get": {
+        "description": "Собрать отчёт: сводка, сотрудники, категории, динамика.",
+        "operationId": "getAnalyticsReport",
+        "parameters": [
+          {
+            "description": "Период в днях",
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "description": "Период в днях",
+              "maximum": 366,
+              "minimum": 1,
+              "title": "Days",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Ошибка запроса (RFC 9457)"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Внутренняя ошибка (RFC 9457)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Отчёт за период",
+        "tags": [
+          "analytics"
+        ]
+      }
+    },
+    "/api/v1/analytics/tickets/{ticket_id}/rating": {
+      "get": {
+        "description": "Вернуть оценку заявки, если она есть.\n\nДоступна всем, кто видит саму заявку: заявителю — чтобы не оценить дважды,\nсотруднику — чтобы увидеть отзыв о своей работе.",
+        "operationId": "getTicketRating",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ticket_id",
+            "required": true,
+            "schema": {
+              "title": "Ticket Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/RatingOut"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Getticketrating"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Ошибка запроса (RFC 9457)"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Внутренняя ошибка (RFC 9457)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Оценка заявки",
+        "tags": [
+          "analytics"
+        ]
+      },
+      "post": {
+        "description": "Принять оценку заявителя.\n\nОценивает автор заявки и только завершённую работу: сотрудник, оценивающий\nсам себя, сделал бы показатель бессмысленным.",
+        "operationId": "rateTicket",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ticket_id",
+            "required": true,
+            "schema": {
+              "title": "Ticket Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RatingIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RatingOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Ошибка запроса (RFC 9457)"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Внутренняя ошибка (RFC 9457)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Оценить работу по заявке",
+        "tags": [
+          "analytics"
+        ]
+      }
+    },
     "/api/v1/auth/channels": {
       "get": {
         "description": "Показать, какие чаты привязаны к учётной записи.",
@@ -3696,6 +6205,760 @@
         "summary": "Начать вход через провайдера",
         "tags": [
           "auth"
+        ]
+      }
+    },
+    "/api/v1/automation/": {
+      "get": {
+        "description": "Вернуть правила в порядке применения.",
+        "operationId": "listAutomationRules",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RuleOut"
+                  },
+                  "title": "Response Listautomationrules",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Ошибка запроса (RFC 9457)"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Внутренняя ошибка (RFC 9457)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Правила автоматизации",
+        "tags": [
+          "automation"
+        ]
+      },
+      "post": {
+        "description": "Завести правило вместе с условиями и действиями.",
+        "operationId": "createAutomationRule",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RuleIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Ошибка запроса (RFC 9457)"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Внутренняя ошибка (RFC 9457)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Завести правило",
+        "tags": [
+          "automation"
+        ]
+      }
+    },
+    "/api/v1/automation/preview": {
+      "post": {
+        "description": "Показать, к каким заявкам правило подошло бы, ничего не меняя.\n\nPOST, хотя это чтение: правило приходит телом — в адресную строку набор\nусловий не помещается. Ни заявки, ни журнал прогон не трогает.\n\nПравило передаётся целиком и может быть ещё не сохранено: смысл прогона —\nпосмотреть до того, как включишь.",
+        "operationId": "previewAutomationRule",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RuleIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PreviewOut"
+                  },
+                  "title": "Response Previewautomationrule",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Ошибка запроса (RFC 9457)"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Внутренняя ошибка (RFC 9457)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Сухой прогон правила",
+        "tags": [
+          "automation"
+        ]
+      }
+    },
+    "/api/v1/automation/tickets/{ticket_id}": {
+      "get": {
+        "description": "Вернуть след применений по заявке.\n\nДоступно сотруднику, а не только администратору: это ответ на вопрос\n«почему у заявки такой приоритет», и он нужен тому, кто её ведёт.",
+        "operationId": "listTicketAutomation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ticket_id",
+            "required": true,
+            "schema": {
+              "title": "Ticket Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RunOut"
+                  },
+                  "title": "Response Listticketautomation",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Ошибка запроса (RFC 9457)"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Внутренняя ошибка (RFC 9457)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Какие правила применялись к заявке",
+        "tags": [
+          "automation"
+        ]
+      }
+    },
+    "/api/v1/automation/{rule_id}": {
+      "delete": {
+        "description": "Удалить правило вместе с журналом его применений.\n\nЧтобы остановить правило, не теряя журнал, его отключают, а не удаляют.",
+        "operationId": "deleteAutomationRule",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rule_id",
+            "required": true,
+            "schema": {
+              "title": "Rule Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Ошибка запроса (RFC 9457)"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Внутренняя ошибка (RFC 9457)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Удалить правило",
+        "tags": [
+          "automation"
+        ]
+      },
+      "put": {
+        "description": "Заменить правило целиком.\n\nЖурнал применений не очищается: заявка, к которой правило уже применялось,\nповторно под него не попадёт. Иначе правка означала бы новый проход по\nвсему архиву.",
+        "operationId": "updateAutomationRule",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rule_id",
+            "required": true,
+            "schema": {
+              "title": "Rule Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RuleIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Ошибка запроса (RFC 9457)"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Внутренняя ошибка (RFC 9457)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Изменить правило",
+        "tags": [
+          "automation"
+        ]
+      }
+    },
+    "/api/v1/calendars/": {
+      "get": {
+        "description": "Вернуть календари вместе с расписанием и исключениями.",
+        "operationId": "listCalendars",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CalendarOut"
+                  },
+                  "title": "Response Listcalendars",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Ошибка запроса (RFC 9457)"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Внутренняя ошибка (RFC 9457)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Рабочие календари",
+        "tags": [
+          "calendars"
+        ]
+      },
+      "post": {
+        "description": "Завести календарь вместе с недельным расписанием.",
+        "operationId": "createCalendar",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CalendarIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Ошибка запроса (RFC 9457)"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Внутренняя ошибка (RFC 9457)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Завести календарь",
+        "tags": [
+          "calendars"
+        ]
+      }
+    },
+    "/api/v1/calendars/{calendar_id}": {
+      "delete": {
+        "description": "Удалить календарь.\n\nКалендарь, на который ссылается политика SLA, удалить нельзя: иначе её\nсроки молча вернулись бы к круглосуточному отсчёту.",
+        "operationId": "deleteCalendar",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "calendar_id",
+            "required": true,
+            "schema": {
+              "title": "Calendar Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Ошибка запроса (RFC 9457)"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Внутренняя ошибка (RFC 9457)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Удалить календарь",
+        "tags": [
+          "calendars"
+        ]
+      },
+      "get": {
+        "description": "Вернуть один календарь.",
+        "operationId": "getCalendar",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "calendar_id",
+            "required": true,
+            "schema": {
+              "title": "Calendar Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Ошибка запроса (RFC 9457)"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Внутренняя ошибка (RFC 9457)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Календарь целиком",
+        "tags": [
+          "calendars"
+        ]
+      },
+      "put": {
+        "description": "Заменить календарь и его расписание.\n\nPUT, а не PATCH: расписание передаётся целиком, потому что правят его как\nединое целое.",
+        "operationId": "updateCalendar",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "calendar_id",
+            "required": true,
+            "schema": {
+              "title": "Calendar Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CalendarIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Ошибка запроса (RFC 9457)"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Внутренняя ошибка (RFC 9457)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Изменить календарь",
+        "tags": [
+          "calendars"
+        ]
+      }
+    },
+    "/api/v1/calendars/{calendar_id}/holidays": {
+      "post": {
+        "description": "Добавить исключение календаря.\n\nПроизводственный календарь вводится администратором, а не приходит с\nмиграцией: у внешних данных есть срок годности, и вшитый список молча\nустарел бы через год.",
+        "operationId": "addCalendarHoliday",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "calendar_id",
+            "required": true,
+            "schema": {
+              "title": "Calendar Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HolidayIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HolidayOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Ошибка запроса (RFC 9457)"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Внутренняя ошибка (RFC 9457)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Добавить праздник или перенос",
+        "tags": [
+          "calendars"
+        ]
+      }
+    },
+    "/api/v1/calendars/{calendar_id}/holidays/{day}": {
+      "delete": {
+        "description": "Убрать исключение календаря.",
+        "operationId": "deleteCalendarHoliday",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "calendar_id",
+            "required": true,
+            "schema": {
+              "title": "Calendar Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "day",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "title": "Day",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Ошибка запроса (RFC 9457)"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Внутренняя ошибка (RFC 9457)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Убрать праздник или перенос",
+        "tags": [
+          "calendars"
         ]
       }
     },
@@ -4545,6 +7808,648 @@
         "summary": "Принять slash-команду Mattermost",
         "tags": [
           "integrations"
+        ]
+      }
+    },
+    "/api/v1/integrations/trackers/{code}": {
+      "post": {
+        "description": "Применить событие трекера к связанной заявке.\n\nСоединение опознаётся кодом из адреса, а не числовым идентификатором:\nпоследний подсказывает, сколько интеграций заведено, и перебирается. По\nнему же выбирается разбор: заголовки и способ подтвердить подлинность у\nтрекеров разные, и знает о них только ``integrations.trackers.inbound``.\n\nТело читается сырым — до разбора JSON: подпись GitHub считается по байтам, а\nпересобранный документ отличается от присланного пробелами и порядком\nключей.\n\nОтвет 202, а не 200: событие могло ничего не изменить — например, оказаться\nнашим же эхом, — и «обработано» было бы неправдой.",
+        "operationId": "receiveTrackerWebhook",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "title": "Code",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrackerEventOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Ошибка запроса (RFC 9457)"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Внутренняя ошибка (RFC 9457)"
+          }
+        },
+        "summary": "Принять вебхук трекера задач",
+        "tags": [
+          "integrations"
+        ]
+      }
+    },
+    "/api/v1/knowledge/": {
+      "get": {
+        "description": "Вернуть страницу статей, доступных читателю.",
+        "operationId": "listArticles",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "category_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Category Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_ArticleBrief_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Ошибка запроса (RFC 9457)"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Внутренняя ошибка (RFC 9457)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Список статей",
+        "tags": [
+          "knowledge"
+        ]
+      },
+      "post": {
+        "description": "Завести статью. Без явного состояния — черновик.",
+        "operationId": "createArticle",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArticleCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArticleOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Ошибка запроса (RFC 9457)"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Внутренняя ошибка (RFC 9457)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Написать статью",
+        "tags": [
+          "knowledge"
+        ]
+      }
+    },
+    "/api/v1/knowledge/search": {
+      "get": {
+        "description": "Найти статьи по тексту.\n\nПоиск гибридный: полнотекстовый с русской морфологией плюс смысловой, если\nнастроен поставщик эмбеддингов. Результаты сводятся обратной суммой рангов.\n\nСинтаксис лексической части — как в поисковике: кавычки для точной фразы,\nминус для исключения. Смысловая часть синтаксиса не знает и работает с\nзапросом как с текстом.",
+        "operationId": "searchArticles",
+        "parameters": [
+          {
+            "description": "Поисковый запрос",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "description": "Поисковый запрос",
+              "maxLength": 200,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 10,
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ArticleBrief"
+                  },
+                  "title": "Response Searcharticles",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Ошибка запроса (RFC 9457)"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Внутренняя ошибка (RFC 9457)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Поиск по базе знаний",
+        "tags": [
+          "knowledge"
+        ]
+      }
+    },
+    "/api/v1/knowledge/suggest": {
+      "get": {
+        "description": "Подсказать статьи по тому, что пользователь уже написал.\n\nОтдельный эндпоинт, а не поиск с другим пределом: подсказка вызывается на\nкаждое изменение поля и обязана оставаться дешёвой, а её предел — решение\nсистемы, а не клиента.",
+        "operationId": "suggestArticles",
+        "parameters": [
+          {
+            "description": "Тема или текст обращения",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "description": "Тема или текст обращения",
+              "maxLength": 500,
+              "title": "Q",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ArticleBrief"
+                  },
+                  "title": "Response Suggestarticles",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Ошибка запроса (RFC 9457)"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Внутренняя ошибка (RFC 9457)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Подсказки к тексту заявки",
+        "tags": [
+          "knowledge"
+        ]
+      }
+    },
+    "/api/v1/knowledge/{article_id}": {
+      "delete": {
+        "description": "Удалить статью вместе с историей правок.",
+        "operationId": "deleteArticle",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "article_id",
+            "required": true,
+            "schema": {
+              "title": "Article Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Ошибка запроса (RFC 9457)"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Внутренняя ошибка (RFC 9457)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Удалить статью",
+        "tags": [
+          "knowledge"
+        ]
+      },
+      "get": {
+        "description": "Вернуть статью.\n\nНедоступная отвечает «не найдена», а не «нет прав»: иначе перебором можно\nвыяснить, о чём пишет поддержка внутри.",
+        "operationId": "getArticle",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "article_id",
+            "required": true,
+            "schema": {
+              "title": "Article Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArticleOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Ошибка запроса (RFC 9457)"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Внутренняя ошибка (RFC 9457)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Статья целиком",
+        "tags": [
+          "knowledge"
+        ]
+      },
+      "patch": {
+        "description": "Изменить статью.\n\nПереданная версия сверяется с текущей: расхождение означает, что статью\nуспели изменить, и сохранение отклоняется.",
+        "operationId": "updateArticle",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "article_id",
+            "required": true,
+            "schema": {
+              "title": "Article Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArticleUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArticleOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Ошибка запроса (RFC 9457)"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Внутренняя ошибка (RFC 9457)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Изменить статью",
+        "tags": [
+          "knowledge"
+        ]
+      }
+    },
+    "/api/v1/knowledge/{article_id}/versions": {
+      "get": {
+        "description": "Вернуть снимки статьи, свежие первыми.",
+        "operationId": "listArticleVersions",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "article_id",
+            "required": true,
+            "schema": {
+              "title": "Article Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/VersionOut"
+                  },
+                  "title": "Response Listarticleversions",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Ошибка запроса (RFC 9457)"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Внутренняя ошибка (RFC 9457)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "История правок",
+        "tags": [
+          "knowledge"
+        ]
+      }
+    },
+    "/api/v1/knowledge/{article_id}/versions/{number}/restore": {
+      "post": {
+        "description": "Скопировать прежнюю версию в новую.\n\nИстория append-only: прежний текст не «откатывается», а копируется вперёд,\nи промежуточная правка остаётся видна.",
+        "operationId": "restoreArticleVersion",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "article_id",
+            "required": true,
+            "schema": {
+              "title": "Article Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "number",
+            "required": true,
+            "schema": {
+              "title": "Number",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArticleOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Ошибка запроса (RFC 9457)"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Внутренняя ошибка (RFC 9457)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Вернуть прежнюю версию",
+        "tags": [
+          "knowledge"
         ]
       }
     },
@@ -5897,6 +9802,67 @@
         ]
       }
     },
+    "/api/v1/tickets/duplicates": {
+      "post": {
+        "description": "Найти открытые заявки, похожие на то, что человек уже написал.\n\nИщет среди заявок, которые спрашивающий и так вправе видеть: заявитель —\nсреди своих, сотрудник — среди всех.\n\nБез настроенного поставщика эмбеддингов отвечает пустым списком, а не\nошибкой: форма создания заявки обязана работать и без модели.",
+        "operationId": "findDuplicateTickets",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TicketDraft"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SimilarTicket"
+                  },
+                  "title": "Response Findduplicatetickets",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Ошибка запроса (RFC 9457)"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Внутренняя ошибка (RFC 9457)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Похожие открытые заявки по черновику",
+        "tags": [
+          "triage"
+        ]
+      }
+    },
     "/api/v1/tickets/{ticket_id}": {
       "delete": {
         "description": "Удалить заявку. Доступно только сотрудникам поддержки.",
@@ -6266,6 +10232,126 @@
         ]
       }
     },
+    "/api/v1/tickets/{ticket_id}/draft": {
+      "post": {
+        "description": "Составить черновик ответа по похожим решённым заявкам.\n\nPOST, хотя ничего не создаёт: обращение к модели стоит денег и попадает в\nжурнал заявки, а GET браузер вправе повторить сам — по ссылке в истории,\nпредзагрузкой, кнопкой «обновить».\n\nВозвращается текст для поля ввода. Заявителю от системы не уходит ничего:\nотправляет ответ сотрудник, и отвечает за него он.",
+        "operationId": "draftTicketReply",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ticket_id",
+            "required": true,
+            "schema": {
+              "title": "Ticket Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GeneratedOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Ошибка запроса (RFC 9457)"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Внутренняя ошибка (RFC 9457)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Черновик ответа заявителю",
+        "tags": [
+          "triage"
+        ]
+      }
+    },
+    "/api/v1/tickets/{ticket_id}/duplicates": {
+      "get": {
+        "description": "Найти открытые заявки, похожие на уже созданную.\n\nЗаявка без посчитанного вектора отвечает пустым списком: вектор считается\nфоном, и первые секунды жизни заявки — обычное состояние, а не ошибка.",
+        "operationId": "listTicketDuplicates",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ticket_id",
+            "required": true,
+            "schema": {
+              "title": "Ticket Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SimilarTicket"
+                  },
+                  "title": "Response Listticketduplicates",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Ошибка запроса (RFC 9457)"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Внутренняя ошибка (RFC 9457)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Похожие открытые заявки",
+        "tags": [
+          "triage"
+        ]
+      }
+    },
     "/api/v1/tickets/{ticket_id}/history": {
       "get": {
         "description": "Вернуть журнал изменений доступной пользователю заявки.",
@@ -6393,6 +10479,531 @@
         "summary": "Сменить статус заявки",
         "tags": [
           "tickets"
+        ]
+      }
+    },
+    "/api/v1/tickets/{ticket_id}/summary": {
+      "post": {
+        "description": "Составить сводку переписки для сотрудника, принимающего заявку.\n\nВнутренние заметки в неё входят: сводку читает тот, кто и так вправе их\nвидеть.",
+        "operationId": "summarizeTicket",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ticket_id",
+            "required": true,
+            "schema": {
+              "title": "Ticket Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GeneratedOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Ошибка запроса (RFC 9457)"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Внутренняя ошибка (RFC 9457)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Сводка переписки",
+        "tags": [
+          "triage"
+        ]
+      }
+    },
+    "/api/v1/tickets/{ticket_id}/triage": {
+      "get": {
+        "description": "Предложить категорию и приоритет по похожим закрытым заявкам.\n\nПредложение всегда сопровождается списком заявок, по которым сделано:\nсотрудник принимает решение сам, и «система так считает» без основания ему\nдля этого не хватит.",
+        "operationId": "getTicketTriage",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ticket_id",
+            "required": true,
+            "schema": {
+              "title": "Ticket Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TriageOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Ошибка запроса (RFC 9457)"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Внутренняя ошибка (RFC 9457)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Разбор заявки классификатором",
+        "tags": [
+          "triage"
+        ]
+      }
+    },
+    "/api/v1/trackers/": {
+      "get": {
+        "description": "Вернуть подключения. Секреты не возвращаются.",
+        "operationId": "listTrackers",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TrackerOut"
+                  },
+                  "title": "Response Listtrackers",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Ошибка запроса (RFC 9457)"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Внутренняя ошибка (RFC 9457)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Подключённые трекеры",
+        "tags": [
+          "trackers"
+        ]
+      },
+      "post": {
+        "description": "Завести подключение.\n\nАдрес вебхука, который надо прописать в трекере, собирается из кода:\n``{PUBLIC_BASE_URL}/api/v1/integrations/trackers/{code}``.",
+        "operationId": "createTracker",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrackerIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrackerOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Ошибка запроса (RFC 9457)"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Внутренняя ошибка (RFC 9457)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Подключить трекер",
+        "tags": [
+          "trackers"
+        ]
+      }
+    },
+    "/api/v1/trackers/links/{ticket_id}": {
+      "get": {
+        "description": "Вернуть задачи, связанные с заявкой.\n\nВидимость проверяется по самой заявке: список связей чужого обращения — это\nте же чужие данные, только в другом разрезе.",
+        "operationId": "listTicketLinks",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ticket_id",
+            "required": true,
+            "schema": {
+              "title": "Ticket Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/LinkOut"
+                  },
+                  "title": "Response Listticketlinks",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Ошибка запроса (RFC 9457)"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Внутренняя ошибка (RFC 9457)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Связанные задачи заявки",
+        "tags": [
+          "trackers"
+        ]
+      },
+      "post": {
+        "description": "Поставить заявку в очередь на заведение задачи.\n\nОтвет 202, а не 201: задача появится, когда до операции дойдёт воркер, — до\nтех пор связь существует в состоянии ``pending``. Отдавать 201 значило бы\nобещать созданную задачу, которой ещё нет.",
+        "operationId": "linkTicket",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ticket_id",
+            "required": true,
+            "schema": {
+              "title": "Ticket Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Ошибка запроса (RFC 9457)"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Внутренняя ошибка (RFC 9457)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Завести задачу по заявке",
+        "tags": [
+          "trackers"
+        ]
+      }
+    },
+    "/api/v1/trackers/{connection_id}": {
+      "delete": {
+        "description": "Удалить подключение вместе со связями и очередью его операций.\n\nЗадачи в трекере при этом остаются: удалять чужие данные из-за отключения\nинтеграции система не вправе.",
+        "operationId": "deleteTracker",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "connection_id",
+            "required": true,
+            "schema": {
+              "title": "Connection Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Ошибка запроса (RFC 9457)"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Внутренняя ошибка (RFC 9457)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Удалить подключение",
+        "tags": [
+          "trackers"
+        ]
+      },
+      "patch": {
+        "description": "Изменить подключение. Пустой приватный ключ означает «оставить прежний».",
+        "operationId": "updateTracker",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "connection_id",
+            "required": true,
+            "schema": {
+              "title": "Connection Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrackerUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrackerOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Ошибка запроса (RFC 9457)"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Внутренняя ошибка (RFC 9457)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Изменить подключение",
+        "tags": [
+          "trackers"
+        ]
+      }
+    },
+    "/api/v1/trackers/{connection_id}/check": {
+      "post": {
+        "description": "Обратиться к трекеру и запомнить, кем он нас видит.\n\nПроверка не только показывает, что доступ есть: идентификатор учётной\nзаписи участвует в защите от петли, и без неё она работает вполсилы.",
+        "operationId": "checkTracker",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "connection_id",
+            "required": true,
+            "schema": {
+              "title": "Connection Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrackerCheckOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Ошибка запроса (RFC 9457)"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Внутренняя ошибка (RFC 9457)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Проверить соединение",
+        "tags": [
+          "trackers"
         ]
       }
     },
@@ -7284,6 +11895,22 @@
       "name": "tickets"
     },
     {
+      "description": "Подсказки по заявке: похожие открытые заявки, разбор классификатором, черновик ответа и сводка переписки. Предложения, а не решения: применяет и отправляет их человек.",
+      "name": "triage"
+    },
+    {
+      "description": "Отчётность: сводка за период, нагрузка на сотрудников, категории, динамика, оценки заявителей и выгрузка в CSV. Отчёты — сотруднику, оценка — заявителю.",
+      "name": "analytics"
+    },
+    {
+      "description": "Правила автоматизации: триггер, условия, действия и «сухой прогон». Заводит их администратор; след применений по заявке виден сотруднику.",
+      "name": "automation"
+    },
+    {
+      "description": "Рабочие календари: часовые пояса, недельное расписание, праздники и переносы. По ним считаются сроки SLA. Изменение — администратору.",
+      "name": "calendars"
+    },
+    {
       "description": "Операции над отдельными комментариями.",
       "name": "comments"
     },
@@ -7312,8 +11939,16 @@
       "name": "identity"
     },
     {
-      "description": "Приём заявок извне: вебхук Alertmanager и slash-команда Mattermost. Каждая проверяет собственный общий секрет, а не токен системы.",
+      "description": "Приём заявок извне: вебхук Alertmanager, slash-команда Mattermost и вебхуки трекеров задач. Каждая точка проверяет собственный общий секрет или подпись, а не токен системы.",
       "name": "integrations"
+    },
+    {
+      "description": "Связь заявок с задачами GitLab, GitHub и Jira. Подключение трекера — администратору, связывание конкретной заявки — сотруднику поддержки.",
+      "name": "trackers"
+    },
+    {
+      "description": "База знаний: статьи с историей правок и поиск по ним с русской морфологией. Чтение — любому вошедшему, написание — сотруднику.",
+      "name": "knowledge"
     },
     {
       "description": "Учётные записи и роли. Изменение — администратору.",

@@ -1,0 +1,22 @@
+# Пространство имён приложения (M9).
+#
+# Всё, что относится к системе, живёт здесь: сетевые политики действуют в
+# границах пространства имён, и разложить компоненты по разным значило бы
+# описывать пути между ними вручную.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: helpdesk
+  labels:
+    app.kubernetes.io/name: helpdesk-tracker
+    app.kubernetes.io/part-of: helpdesk-tracker
+    # Метка нужна сетевым политикам: правило «пускать из этого пространства
+    # имён» опирается на неё, а не на имя — имя в selector'ы не попадает.
+    kubernetes.io/metadata.name: helpdesk
+    # Профили безопасности подов: под, нарушающий ограничения, не будет создан.
+    # `restricted` требует non-root, запрета на повышение прав и seccomp —
+    # ровно то, что манифесты и так задают, но проверять это должен кластер.
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted

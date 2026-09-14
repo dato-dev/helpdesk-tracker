@@ -1,0 +1,245 @@
+# Сетевые политики Cilium (M9).
+#
+# `CiliumNetworkPolicy`, а не `NetworkPolicy` из networking.k8s.io: в кластере
+# и так стоит Cilium, а его политики умеют то, чего в стандартных нет и что
+# здесь нужно по делу — сущности (`ingress`, `world`), вычитание диапазонов из
+# CIDR и, при необходимости, правила уровня приложения.
+#
+# Как включается запрет по умолчанию: эндпоинт, выбранный хотя бы одним
+# правилом с секцией `ingress`, переходит в режим «запрещено всё, кроме
+# разрешённого» — **по этому направлению**. То же отдельно для `egress`.
+# Поэтому запрет пишется один раз на всё пространство имён, а дальше идут
+# только разрешения.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: default-deny
+  namespace: helpdesk
+spec:
+  description: "Запретить всё, что не разрешено явно"
+  # Пустой селектор выбирает все эндпоинты пространства имён.
+  endpointSelector: {}
+  # Правило без единого селектора не разрешает ничего, но переводит направление
+  # в режим запрета. Разрешение «всем» выглядело бы иначе: `fromEndpoints: [{}]`.
+  ingress:
+    - {}
+  egress:
+    - {}
+---
+# Разбор имён нужен всем: без него не работает обращение даже к собственным
+# сервисам.
+#
+# Правила уровня DNS (`rules.dns`) здесь намеренно нет: оно завернуло бы запросы
+# в прокси Cilium и сделало бы разбор имён зависимым от него. Добавлять его
+# стоит вместе с политиками по доменным именам — тогда прокси нужен по делу.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: allow-dns
+  namespace: helpdesk
+spec:
+  description: "Разбор имён через kube-dns"
+  endpointSelector: {}
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: UDP
+            - port: "53"
+              protocol: TCP
+---
+# Фронтенд принимает от шлюза и от узла.
+#
+# `ingress` — это сущность Cilium: экземпляр Envoy, обслуживающий входящий
+# трафик Gateway API. Правило «из пространства имён kube-system» здесь не
+# годится: до пода трафик доходит уже от прокси, а не от исходного клиента.
+#
+# `host` и `remote-node` — это kubelet с пробами. Cilium обычно пропускает их
+# сам, но полагаться на настройку по умолчанию значит зависеть от неё молча.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: frontend-ingress
+  namespace: helpdesk
+spec:
+  description: "Статика: вход только со шлюза"
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: frontend
+  ingress:
+    - fromEntities:
+        - ingress
+        - host
+        - remote-node
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP
+---
+# API принимает от шлюза, от узла (пробы) и от сборщика метрик.
+#
+# От фронтенда — не принимает: тот отдаёт статику, а запросы к API идут из
+# браузера пользователя и приходят тем же путём, что и всё остальное — через
+# шлюз.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: backend-ingress
+  namespace: helpdesk
+spec:
+  description: "API: вход со шлюза и сбор метрик"
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: backend
+  ingress:
+    - fromEntities:
+        - ingress
+        - host
+        - remote-node
+      toPorts:
+        - ports:
+            - port: "8000"
+              protocol: TCP
+    # Метрики закрыты аутентификацией быть не могут — Prometheus её не умеет, —
+    # поэтому их закрывает сеть: наружу маршрута к /metrics нет, а внутри к нему
+    # ходит только сборщик.
+    - fromEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: monitoring
+      toPorts:
+        - ports:
+            - port: "8000"
+              protocol: TCP
+---
+# У воркера нет HTTP-API: к нему обращается только сборщик метрик и kubelet.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: worker-ingress
+  namespace: helpdesk
+spec:
+  description: "Воркер: только метрики"
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: worker
+  ingress:
+    - fromEntities:
+        - host
+        - remote-node
+      toPorts:
+        - ports:
+            - port: "9100"
+              protocol: TCP
+    - fromEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: monitoring
+      toPorts:
+        - ports:
+            - port: "9100"
+              protocol: TCP
+---
+# База принимает только от тех, кому она нужна.
+#
+# Скомпрометированный фронтенд не должен получать прямой доступ к PostgreSQL —
+# ради этого политики и пишутся.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: postgres-ingress
+  namespace: helpdesk
+spec:
+  description: "PostgreSQL: API, воркер и миграции"
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: postgres
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: backend
+        - matchLabels:
+            app.kubernetes.io/name: worker
+        - matchLabels:
+            app.kubernetes.io/name: migrations
+      toPorts:
+        - ports:
+            - port: "5432"
+              protocol: TCP
+    # Пробы готовности выполняет kubelet командой внутри контейнера, но узел
+    # обращается к поду и по сети — при обслуживании и диагностике.
+    - fromEntities:
+        - host
+        - remote-node
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: valkey-ingress
+  namespace: helpdesk
+spec:
+  description: "Valkey: API и воркер"
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: valkey
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: backend
+        - matchLabels:
+            app.kubernetes.io/name: worker
+      toPorts:
+        - ports:
+            - port: "6379"
+              protocol: TCP
+    - fromEntities:
+        - host
+        - remote-node
+---
+# Исходящий трафик приложения.
+#
+# К своим хранилищам — по меткам подов. Наружу — почта, Telegram и внешние
+# модели, но **частные диапазоны вычтены**: обращение к соседнему сервису
+# организации через «интернет-правило» должно быть невозможным.
+#
+# `toCIDRSet` с `except`, а не `toEntities: world`: сущность `world` включает и
+# корпоративную сеть за пределами кластера, а вычесть из неё диапазоны нечем.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: app-egress
+  namespace: helpdesk
+spec:
+  description: "API, воркер и миграции: хранилища и внешние сервисы"
+  endpointSelector:
+    matchExpressions:
+      - key: app.kubernetes.io/name
+        operator: In
+        values: [backend, worker, migrations]
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: postgres
+      toPorts:
+        - ports:
+            - port: "5432"
+              protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: valkey
+      toPorts:
+        - ports:
+            - port: "6379"
+              protocol: TCP
+    - toCIDRSet:
+        - cidr: 0.0.0.0/0
+          except:
+            # RFC 1918: внутренние сети организации и самого кластера.
+            - 10.0.0.0/8
+            - 172.16.0.0/12
+            - 192.168.0.0/16
+            # Служба метаданных облака: классический адрес, с которого утекают
+            # учётные данные узла.
+            - 169.254.169.254/32

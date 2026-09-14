@@ -1,0 +1,185 @@
+# API (M9).
+#
+# Deployment с несколькими репликами: между запросами API ничего не хранит,
+# сессии лежат в Valkey (ADR-0001). Отсюда же и HPA — масштабировать можно
+# просто добавлением подов.
+apiVersion: v1
+kind: Service
+metadata:
+  name: helpdesk-backend
+  namespace: helpdesk
+  labels:
+    app.kubernetes.io/name: backend
+    app.kubernetes.io/component: api
+spec:
+  selector:
+    app.kubernetes.io/name: backend
+  ports:
+    # Порт один: метрики отдаёт тот же процесс по /metrics. Отдельного порта
+    # для них нет, и закрывает их не маршрутизация, а сетевая политика —
+    # наружу через шлюз путь к /metrics не описан вовсе.
+    - name: http
+      port: 8000
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: helpdesk-backend
+  namespace: helpdesk
+  labels:
+    app.kubernetes.io/name: backend
+    app.kubernetes.io/component: api
+    app.kubernetes.io/part-of: helpdesk-tracker
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: backend
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: backend
+        app.kubernetes.io/component: api
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8000"
+        prometheus.io/path: "/metrics"
+    spec:
+      serviceAccountName: helpdesk-backend
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        # Тот же идентификатор, что задан в Dockerfile: образ собран под него, и
+        # расхождение упёрлось бы в права на каталоге приложения.
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      # Реплики разъезжаются по узлам, но не любой ценой: на однонодовом k3s
+      # `DoNotSchedule` оставил бы вторую реплику висеть в ожидании.
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: backend
+      initContainers:
+        - name: wait-for-postgres
+          image: pgvector/pgvector:pg16
+          command:
+            - sh
+            - -c
+            - until pg_isready -h helpdesk-postgres -p 5432 -U helpdesk; do sleep 2; done
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            runAsUser: 999
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              cpu: 100m
+              memory: 64Mi
+      containers:
+        - name: backend
+          image: dato1/helpdesk-tracker-backend:v2.2.0
+          ports:
+            - name: http
+              containerPort: 8000
+          envFrom:
+            - configMapRef:
+                name: helpdesk-config
+            - secretRef:
+                name: helpdesk-secrets
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+          # Живость и готовность — разные пробы и разные вопросы. Живость
+          # спрашивает «процесс жив», готовность — «база и Valkey доступны»
+          # (ARCH-05): недоступная база не повод перезапускать под, но повод
+          # убрать его из балансировки.
+          livenessProbe:
+            httpGet:
+              path: /health/live
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 20
+            timeoutSeconds: 3
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 5
+          startupProbe:
+            httpGet:
+              path: /health/live
+              port: http
+            failureThreshold: 30
+            periodSeconds: 2
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 768Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+      volumes:
+        # Корень только для чтения; временные файлы всё равно нужны — их пишет
+        # и сам Python, и библиотеки.
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: helpdesk-backend
+  namespace: helpdesk
+spec:
+  # Обслуживание узла не должно останавливать приём заявок.
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: backend
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: helpdesk-backend
+  namespace: helpdesk
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: helpdesk-backend
+  minReplicas: 2
+  maxReplicas: 6
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70
+  behavior:
+    scaleDown:
+      # Пять минут наблюдения перед уменьшением: всплеск нагрузки на дневной
+      # разбор заявок иначе приводил бы к качелям.
+      stabilizationWindowSeconds: 300

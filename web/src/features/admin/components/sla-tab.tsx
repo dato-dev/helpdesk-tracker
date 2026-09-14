@@ -7,6 +7,7 @@ import {
   getListSlaPoliciesQueryKey,
   useCreateSlaPolicy,
   useDeleteSlaPolicy,
+  useListCalendars,
   useListSlaPolicies,
   useUpdateSlaPolicy,
 } from '@/api/generated';
@@ -23,11 +24,21 @@ import {
 } from '@/components/ui/dialog';
 import { Field, fieldAria } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 
 const NAME_MIN_LENGTH = 2;
 const DEFAULT_FIRST_RESPONSE = 60;
 const DEFAULT_RESOLUTION = 1440;
+
+/** Политика без календаря считает норматив круглосуточно — как до M15. */
+const ROUND_THE_CLOCK = 'none';
 
 export function SlaTab() {
   const { t } = useTranslation();
@@ -35,6 +46,9 @@ export function SlaTab() {
   const { notifyError } = useToast();
 
   const query = useListSlaPolicies();
+  // Календарь задаёт, что считать рабочим часом: норматив «4 рабочих часа» без
+  // него не имеет смысла (ADR-0016).
+  const calendars = useListCalendars();
   const create = useCreateSlaPolicy();
   const update = useUpdateSlaPolicy();
   const remove = useDeleteSlaPolicy();
@@ -44,12 +58,14 @@ export function SlaTab() {
   const [name, setName] = useState('');
   const [firstResponse, setFirstResponse] = useState(DEFAULT_FIRST_RESPONSE);
   const [resolution, setResolution] = useState(DEFAULT_RESOLUTION);
+  const [calendarId, setCalendarId] = useState<string>(ROUND_THE_CLOCK);
 
   const openDialog = (policy: SLAOut | null) => {
     setEditing(policy);
     setName(policy?.name ?? '');
     setFirstResponse(policy?.first_response_mins ?? DEFAULT_FIRST_RESPONSE);
     setResolution(policy?.resolution_mins ?? DEFAULT_RESOLUTION);
+    setCalendarId(policy?.calendar_id ? String(policy.calendar_id) : ROUND_THE_CLOCK);
     setOpen(true);
   };
 
@@ -58,6 +74,7 @@ export function SlaTab() {
       name: name.trim(),
       first_response_mins: firstResponse,
       resolution_mins: resolution,
+      calendar_id: calendarId === ROUND_THE_CLOCK ? null : Number(calendarId),
     };
     try {
       if (editing) {
@@ -196,6 +213,26 @@ export function SlaTab() {
               />
             </Field>
           </div>
+
+          <Field
+            id="sla-calendar"
+            label={t('admin.calendar')}
+            hint={t('admin.calendarHint')}
+          >
+            <Select value={calendarId} onValueChange={setCalendarId}>
+              <SelectTrigger id="sla-calendar" aria-label={t('admin.calendar')}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={ROUND_THE_CLOCK}>{t('admin.roundTheClock')}</SelectItem>
+                {(calendars.data ?? []).map((calendar) => (
+                  <SelectItem key={calendar.id} value={String(calendar.id)}>
+                    {calendar.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
 
           <DialogFooter>
             <Button

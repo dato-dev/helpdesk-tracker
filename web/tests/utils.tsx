@@ -44,8 +44,26 @@ export function renderWithProviders(ui: ReactNode, { path = '/' } = {}): RenderR
     component: () => <>{ui}</>,
   });
 
+  // Маршруты статей нужны подсказкам и списку базы знаний: `Link` требует
+  // существующего назначения, иначе роутер отказывается его построить.
+  const knowledgeRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/knowledge/$articleId',
+    component: () => <>{ui}</>,
+  });
+  const knowledgeEditRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/knowledge/$articleId/edit',
+    component: () => <>{ui}</>,
+  });
+
   const router = createRouter({
-    routeTree: rootRoute.addChildren([indexRoute, ticketRoute]),
+    routeTree: rootRoute.addChildren([
+      indexRoute,
+      ticketRoute,
+      knowledgeRoute,
+      knowledgeEditRoute,
+    ]),
     history: createMemoryHistory({ initialEntries: [path] }),
   });
 

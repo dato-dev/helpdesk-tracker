@@ -20,24 +20,31 @@ from app.core.clock import utcnow
 from app.core.errors import NotFoundError, PermissionDeniedError, RuleViolationError
 from app.db.models import Comment, Ticket
 from app.domain import audit, routing
+from app.domain.automation import TriggerKind
 from app.domain.channels import TicketSource
 from app.domain.tickets import (
     SLA_PAUSED_STATUSES,
     TERMINAL_STATUSES,
+    SlaDeadlines,
     TicketStatusCode,
     allowed_transitions,
     can_transition,
     compute_sla_deadlines,
     is_overdue,
+    shift_deadlines,
 )
+from app.domain.worktime import working_minutes_between
 from app.repositories import reference as reference_repo
 from app.repositories import teams as teams_repo
 from app.repositories import tickets as tickets_repo
 from app.repositories import users as users_repo
+from app.services import automation as automation_service
+from app.services import calendars as calendars_service
 from app.services import events
 from app.services import notifications as notify
 
 if TYPE_CHECKING:
+    from datetime import datetime
     from uuid import UUID
 
     from sqlalchemy.ext.asyncio import AsyncSession
@@ -67,7 +74,7 @@ async def _closed_status_ids(db: AsyncSession) -> list[int]:
     return await reference_repo.status_ids_for_codes(db, [str(code) for code in TERMINAL_STATUSES])
 
 
-async def _notify(
+async def notify_event(
     db: AsyncSession,
     valkey: Valkey,
     ticket: Ticket,
@@ -78,6 +85,10 @@ async def _notify(
     **data: object,
 ) -> None:
     """Разослать событие обоими путями: в поток SSE и в очередь уведомлений.
+
+    Публичная: тем же путём уведомляет автотриаж (M14), когда назначает
+    исполнителя, — иначе о поручении от системы сотрудник узнал бы, только
+    открыв список заявок.
 
     Пути разные по гарантиям и потому не заменяют друг друга. SSE обновляет
     открытый экран и допускает потерю; очередь доводит письмо и webhook до
@@ -221,7 +232,13 @@ async def create(
         policy = await reference_repo.get_sla(db, payload.sla_policy_id)
         if policy is None:
             raise RuleViolationError("Указана несуществующая политика SLA")
-        deadlines = compute_sla_deadlines(now, policy.first_response_mins, policy.resolution_mins)
+        # Рабочий календарь политики: без него отсчёт круглосуточный, как до
+        # M15. С ним заявка, поступившая в пятницу вечером, начинает
+        # расходовать норматив в понедельник утром (ADR-0016).
+        schedule = await calendars_service.schedule_for(db, policy.calendar_id)
+        deadlines = compute_sla_deadlines(
+            now, policy.first_response_mins, policy.resolution_mins, schedule
+        )
         ticket.first_response_due_at = deadlines.first_response_due_at
         ticket.due_at = deadlines.resolution_due_at
 
@@ -250,6 +267,10 @@ async def create(
             changeset_id=changeset,
         )
     await tickets_repo.record_history(db, entries)
+    # Правила применяются до уведомлений: исполнитель, назначенный правилом,
+    # обязан попасть в письмо о создании, иначе следом ушло бы второе письмо
+    # о назначении (ADR-0017).
+    await automation_service.apply_rules(db, valkey, created, TriggerKind.CREATED, now=now)
     await db.commit()
 
     logger.info(
@@ -260,7 +281,7 @@ async def create(
         team_id=created.team_id,
     )
     reloaded = await tickets_repo.get(db, created.id) or created
-    await _notify(db, valkey, reloaded, event=events.TICKET_CREATED, actor_id=user.id)
+    await notify_event(db, valkey, reloaded, event=events.TICKET_CREATED, actor_id=user.id)
     return reloaded
 
 
@@ -303,6 +324,10 @@ async def update(
             ticket_id, actor_id=user.id, action=audit.AuditAction.UPDATED, changes=diff
         ),
     )
+    # Правила на изменение — до сохранения: их правки попадают в ту же
+    # транзакцию и в то же уведомление. Изменения, сделанные самими правилами,
+    # новым событием не считаются — каскада нет (ADR-0017).
+    await automation_service.apply_rules(db, valkey, ticket, TriggerKind.UPDATED)
     saved = await tickets_repo.save(db, ticket)
 
     logger.info(
@@ -310,7 +335,7 @@ async def update(
         ticket_id=ticket_id,
         fields=",".join(change.field for change in diff),
     )
-    await _notify(
+    await notify_event(
         db,
         valkey,
         saved,
@@ -363,7 +388,7 @@ async def assign(
         ticket_id=ticket_id,
         assignee_id=str(payload.assignee_id) if payload.assignee_id else None,
     )
-    await _notify(
+    await notify_event(
         db,
         valkey,
         saved,
@@ -382,6 +407,78 @@ async def _validated_assignee(db: AsyncSession, assignee_id: UUID) -> User:
     if not (await users_repo.role_names(db, assignee_id) & _ASSIGNABLE_ROLES):
         raise RuleViolationError("Исполнителем может быть только сотрудник поддержки")
     return assignee
+
+
+async def _pause_or_resume(
+    db: AsyncSession, ticket: Ticket, target: TicketStatusCode, now: datetime
+) -> list[audit.FieldChange]:
+    """Приостановить или возобновить отсчёт SLA при смене статуса (M15).
+
+    Уход в ожидание ответа заявителя только запоминает момент: пока ждём, время
+    идёт не против поддержки, и эскалация в этом статусе всё равно не
+    срабатывает (ADR-0004).
+
+    Возврат в работу сдвигает оба срока на рабочее время паузы. Без сдвига
+    заявка, провисевшая в ожидании неделю, возвращалась бы уже просроченной —
+    по вине заявителя.
+
+    Возвращает изменения для журнала: срок поменяла система, и человек, который
+    увидит новую дату, вправе узнать почему.
+    """
+    if target in SLA_PAUSED_STATUSES:
+        if ticket.sla_paused_at is None:
+            ticket.sla_paused_at = now
+        return []
+
+    paused_at = ticket.sla_paused_at
+    ticket.sla_paused_at = None
+    if paused_at is None or ticket.sla_policy_id is None:
+        return []
+    if ticket.first_response_due_at is None or ticket.due_at is None:
+        return []
+
+    policy = await reference_repo.get_sla(db, ticket.sla_policy_id)
+    if policy is None:  # pragma: no cover — политику защищает внешний ключ
+        return []
+
+    schedule = await calendars_service.schedule_for(db, policy.calendar_id)
+    if schedule is None:
+        # Без календаря «рабочее время» равно календарному: пауза считается
+        # целиком, как её и прожил заявитель.
+        minutes = int((now - paused_at).total_seconds() // 60)
+    else:
+        minutes = working_minutes_between(paused_at, now, schedule)
+
+    shifted = shift_deadlines(
+        SlaDeadlines(
+            first_response_due_at=ticket.first_response_due_at,
+            resolution_due_at=ticket.due_at,
+        ),
+        minutes,
+        schedule,
+    )
+    if shifted.resolution_due_at == ticket.due_at:
+        return []
+
+    changes = [
+        audit.FieldChange(
+            "first_response_due_at",
+            audit.render(ticket.first_response_due_at),
+            audit.render(shifted.first_response_due_at),
+        ),
+        audit.FieldChange(
+            "due_at", audit.render(ticket.due_at), audit.render(shifted.resolution_due_at)
+        ),
+    ]
+    ticket.first_response_due_at = shifted.first_response_due_at
+    ticket.due_at = shifted.resolution_due_at
+
+    logger.info(
+        "Заявка #{ticket_id}: сроки сдвинуты на {minutes} мин после ожидания ответа",
+        ticket_id=ticket.id,
+        minutes=minutes,
+    )
+    return changes
 
 
 async def change_status(
@@ -445,19 +542,32 @@ async def change_status(
     previous = ticket.status_id
     ticket.status_id = target.id
     ticket.updated_at = utcnow()
-    await tickets_repo.record_history(
-        db,
-        tickets_repo.build_history(
-            ticket_id,
-            actor_id=user.id,
-            action=audit.AuditAction.STATUS_CHANGED,
-            changes=[
-                audit.FieldChange("status_id", audit.render(previous), audit.render(target.id))
-            ],
-        ),
+
+    # Отметка решения ставится один раз (M15): заявка, переоткрытая и решённая
+    # снова, не должна улучшать показатель «среднее время решения» повторно.
+    if target_code in TERMINAL_STATUSES and ticket.resolved_at is None:
+        ticket.resolved_at = ticket.updated_at
+
+    changeset = uuid.uuid4()
+    entries = tickets_repo.build_history(
+        ticket_id,
+        actor_id=user.id,
+        action=audit.AuditAction.STATUS_CHANGED,
+        changes=[audit.FieldChange("status_id", audit.render(previous), audit.render(target.id))],
+        changeset_id=changeset,
     )
+    # Сдвиг сроков после паузы — изменение системы, а не человека: он следствие
+    # перехода, а не решение того, кто его выполнил.
+    entries += tickets_repo.build_history(
+        ticket_id,
+        actor_id=None,
+        action=audit.AuditAction.UPDATED,
+        changes=await _pause_or_resume(db, ticket, target_code, utcnow()),
+        changeset_id=changeset,
+    )
+    await tickets_repo.record_history(db, entries)
     saved = await tickets_repo.save(db, ticket)
-    await _notify(
+    await notify_event(
         db,
         valkey,
         saved,
@@ -529,7 +639,7 @@ async def add_comment(
     await db.commit()
     await db.refresh(comment)
 
-    await _notify(
+    await notify_event(
         db,
         valkey,
         ticket,

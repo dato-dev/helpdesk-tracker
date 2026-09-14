@@ -39,18 +39,43 @@
   должна давать вход в систему;
 * ``inbound_emails`` — журнал разобранных писем: почтовый сервер выдаёт одно и
   то же письмо повторно, и без него ответ попадал бы в заявку дважды.
+
+Изменения milestone M12:
+
+* ``tracker_connections`` — подключённый проект внешнего трекера; способ
+  аутентификации выносится в дочернюю таблицу своего вида, как у
+  ``ldap_directories``;
+* ``ticket_links`` — связь заявки с задачей: отдельная таблица, потому что из
+  одного обращения рождается несколько задач, и якорь идемпотентности, потому
+  что заводится до обращения к трекеру;
+* ``tracker_operations`` — очередь исходящих операций: у операции, в отличие от
+  уведомления, есть результат, который надо записать обратно;
+* ``tracker_events`` — журнал разобранных вебхуков против повторной доставки;
+* ``github_installations``, ``gitlab_projects`` и ``jira_projects`` — параметры
+  доступа своего трекера: дочерние таблицы, как ``ldap_directories`` у каталогов.
+
+Изменения milestone M14:
+
+* ``kb_articles`` — статьи базы знаний: текущее содержимое, видимость и
+  состояние; полнотекстовый индекс объявлен в миграции по выражению, потому что
+  генерируемую колонку с ``to_tsvector`` SQLite не создаст;
+* ``kb_article_versions`` — история правок, append-only.
 """
 
 from __future__ import annotations
 
 import uuid
+from datetime import date as date_type
 from datetime import datetime
-from typing import TYPE_CHECKING
+from datetime import time as time_type
+from typing import TYPE_CHECKING, Any
 
+from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
     BigInteger,
     Boolean,
     CheckConstraint,
+    Date,
     DateTime,
     Enum,
     ForeignKey,
@@ -60,7 +85,11 @@ from sqlalchemy import (
     SmallInteger,
     String,
     Text,
+    Time,
+    false,
     func,
+    text,
+    true,
 )
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -68,11 +97,14 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.core.clock import utcnow
 from app.db.base import Base
 from app.domain.audit import AuditAction
+from app.domain.automation import ActionKind, ConditionField, Operator, TriggerKind
 from app.domain.channels import ChannelKind, TicketSource
 from app.domain.events import TicketEvent
 from app.domain.identity import ProviderKind
+from app.domain.knowledge import ArticleState, Visibility
 from app.domain.ldap import TlsMode
 from app.domain.notifications import NotificationChannel, NotificationStatus
+from app.domain.trackers import LinkKind, LinkState, OperationKind, OperationStatus, TrackerKind
 from app.domain.webhooks import WebhookFormat
 
 if TYPE_CHECKING:
@@ -120,6 +152,42 @@ def _enum_column(enum_class: type[StrEnum], name: str, length: int) -> Enum:
         native_enum=False,
         length=length,
         values_callable=_enum_values,
+    )
+
+
+# Размерность вектора. Задана и здесь, и настройкой ``EMBEDDING_DIMENSIONS``:
+# колонке нужна ширина на этапе DDL, а проверить совпадение можно только в
+# рантайме — этим занимается клиент эмбеддингов при первом обращении.
+#
+# 1024 выбрано намеренно: столько у распространённых многоязычных моделей
+# (bge-m3, multilingual-e5-large), а OpenAI text-embedding-3 умеет усекать свой
+# вектор до заданной длины. Смена размерности требует миграции.
+EMBEDDING_DIMENSIONS = 1024
+
+
+def _embedding_indexes(table: str) -> tuple[Index, ...]:
+    """Индексы под векторный поиск. DDL только для PostgreSQL.
+
+    Расширения ``vector`` в SQLite нет, а быстрые тесты идут на нём. В
+    метаданных индексы остаются обязательно — иначе автогенератор миграций
+    счёл бы их лишними и предложил удалить.
+    """
+    return (
+        # Косинусное расстояние: тексты разной длины дают векторы разной
+        # нормы, и евклидово расстояние между ними меряло бы объём, а не смысл.
+        Index(
+            f"ix_{table}_embedding",
+            "embedding",
+            postgresql_using="hnsw",
+            postgresql_ops={"embedding": "vector_cosine_ops"},
+        ).ddl_if(dialect="postgresql"),
+        # Под выборку «чему ещё не посчитан вектор»: воркер обходит её каждый
+        # проход, и без индекса это полный просмотр таблицы.
+        Index(
+            f"ix_{table}_embedding_pending",
+            "id",
+            postgresql_where=text("embedding IS NULL"),
+        ).ddl_if(dialect="postgresql"),
     )
 
 
@@ -454,6 +522,236 @@ class Category(Base):
     team: Mapped[Team | None] = relationship(lazy="raise")
 
 
+class BusinessCalendar(Base):
+    """Рабочий календарь: часовой пояс и недельный ритм (M15).
+
+    Данные, а не константы в коде: перенос рабочего дня иначе требовал бы
+    релиза, а у организации с несколькими площадками календарей несколько.
+    """
+
+    __tablename__ = "business_calendars"
+
+    id: Mapped[int] = mapped_column(Integer, Identity(), primary_key=True)
+    name: Mapped[str] = mapped_column(String(100), unique=True, nullable=False)
+    # Имя зоны IANA (`Europe/Moscow`). Смещение хранить нельзя: оно меняется
+    # вместе с решениями законодателя и дважды в год в зонах с летним временем.
+    timezone: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_at: Mapped[datetime] = _created_at()
+
+    workdays: Mapped[list[CalendarWorkday]] = relationship(
+        back_populates="calendar", cascade="all, delete-orphan", lazy="raise"
+    )
+    holidays: Mapped[list[CalendarHoliday]] = relationship(
+        back_populates="calendar", cascade="all, delete-orphan", lazy="raise"
+    )
+
+
+class CalendarWorkday(Base):
+    """Рабочий интервал одного дня недели.
+
+    Строк на день может быть несколько: обеденный перерыв — это два интервала,
+    а не признак у одного.
+    """
+
+    __tablename__ = "calendar_workdays"
+
+    id: Mapped[int] = mapped_column(Integer, Identity(), primary_key=True)
+    calendar_id: Mapped[int] = mapped_column(
+        ForeignKey("business_calendars.id", ondelete="CASCADE"), nullable=False
+    )
+    # Понедельник — 0, как в `datetime.weekday()`.
+    weekday: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    starts_at: Mapped[time_type] = mapped_column(Time, nullable=False)
+    ends_at: Mapped[time_type] = mapped_column(Time, nullable=False)
+
+    calendar: Mapped[BusinessCalendar] = relationship(back_populates="workdays")
+
+    __table_args__ = (
+        CheckConstraint("weekday BETWEEN 0 AND 6", name="ck_workday_weekday_range"),
+        CheckConstraint("ends_at > starts_at", name="ck_workday_interval_order"),
+        Index("ix_calendar_workdays_calendar", "calendar_id"),
+    )
+
+
+class CalendarHoliday(Base):
+    """Исключение календаря на конкретную дату.
+
+    ``is_working`` отличает праздник от переноса: в России суббота бывает
+    рабочей, и справочником одних лишь выходных это не выражается. У рабочего
+    исключения часы свои — иначе перенос означал бы обычный день недели, каким
+    он был бы по ритму, а это не так.
+    """
+
+    __tablename__ = "calendar_holidays"
+
+    id: Mapped[int] = mapped_column(Integer, Identity(), primary_key=True)
+    calendar_id: Mapped[int] = mapped_column(
+        ForeignKey("business_calendars.id", ondelete="CASCADE"), nullable=False
+    )
+    day: Mapped[date_type] = mapped_column(Date, nullable=False)
+    name: Mapped[str] = mapped_column(String(100), nullable=False)
+    # server_default нужен вставкам в обход приложения — из миграции, скрипта
+    # или psql: колонка обязательная, а умолчание приложения им неизвестно.
+    is_working: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=false(), nullable=False
+    )
+    starts_at: Mapped[time_type | None] = mapped_column(Time)
+    ends_at: Mapped[time_type | None] = mapped_column(Time)
+
+    calendar: Mapped[BusinessCalendar] = relationship(back_populates="holidays")
+
+    __table_args__ = (
+        # Одна дата — одно исключение: два противоречащих друг другу правила на
+        # один день неразрешимы, и выбирать между ними было бы гаданием.
+        Index("ux_calendar_holidays_day", "calendar_id", "day", unique=True),
+        CheckConstraint(
+            "NOT is_working OR (starts_at IS NOT NULL AND ends_at IS NOT NULL)",
+            name="ck_holiday_working_has_hours",
+        ),
+        CheckConstraint(
+            "ends_at IS NULL OR starts_at IS NULL OR ends_at > starts_at",
+            name="ck_holiday_interval_order",
+        ),
+    )
+
+
+class TicketRating(Base):
+    """Оценка заявителя по закрытой заявке (M15).
+
+    Одна оценка на заявку: повторная означала бы, что показатель зависит от
+    настойчивости, а не от качества работы.
+    """
+
+    __tablename__ = "ticket_ratings"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    ticket_id: Mapped[int] = mapped_column(
+        ForeignKey("tickets.id", ondelete="CASCADE"), nullable=False, unique=True
+    )
+    # RESTRICT: у оценки должен остаться автор, как и у заявки. Учётные записи
+    # отключаются, а не удаляются (DATA-07).
+    author_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
+    )
+    score: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    comment: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = _created_at()
+
+    __table_args__ = (CheckConstraint("score BETWEEN 1 AND 5", name="ck_rating_score_range"),)
+
+
+class AutomationRule(Base):
+    """Правило автоматизации: триггер, условия и действия (M15).
+
+    Правило отключается, а не удаляется: вместе с удалённым уходит журнал
+    применений, а с ним и ответ на вопрос, почему полгода назад у заявок менялся
+    приоритет.
+    """
+
+    __tablename__ = "automation_rules"
+
+    id: Mapped[int] = mapped_column(Integer, Identity(), primary_key=True)
+    name: Mapped[str] = mapped_column(String(100), unique=True, nullable=False)
+    is_active: Mapped[bool] = mapped_column(
+        Boolean, default=True, server_default=true(), nullable=False
+    )
+    trigger: Mapped[TriggerKind] = mapped_column(
+        _enum_column(TriggerKind, "automation_trigger", 16), nullable=False
+    )
+    # Порядок применения внутри одного прохода. Значим только когда два правила
+    # меняют одно поле; задан явно, чтобы исход не зависел от порядка вставки.
+    position: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
+    created_at: Mapped[datetime] = _created_at()
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=utcnow,
+        onupdate=utcnow,
+        server_default=func.now(),
+        nullable=False,
+    )
+
+    conditions: Mapped[list[AutomationCondition]] = relationship(
+        back_populates="rule", cascade="all, delete-orphan", lazy="raise"
+    )
+    actions: Mapped[list[AutomationAction]] = relationship(
+        back_populates="rule", cascade="all, delete-orphan", lazy="raise"
+    )
+
+    __table_args__ = (Index("ix_automation_rules_trigger", "trigger", "is_active"),)
+
+
+class AutomationCondition(Base):
+    """Одна проверка правила.
+
+    Значение хранится строкой: в одном столбце соседствуют номер приоритета,
+    кусок темы и число минут. Допустимость пары «поле — оператор» проверяет
+    сервис при сохранении.
+    """
+
+    __tablename__ = "automation_conditions"
+
+    id: Mapped[int] = mapped_column(Integer, Identity(), primary_key=True)
+    rule_id: Mapped[int] = mapped_column(
+        ForeignKey("automation_rules.id", ondelete="CASCADE"), nullable=False
+    )
+    field: Mapped[ConditionField] = mapped_column(
+        _enum_column(ConditionField, "automation_field", 32), nullable=False
+    )
+    operator: Mapped[Operator] = mapped_column(
+        _enum_column(Operator, "automation_operator", 16), nullable=False
+    )
+    value: Mapped[str] = mapped_column(String(200), default="", server_default="", nullable=False)
+
+    rule: Mapped[AutomationRule] = relationship(back_populates="conditions")
+
+    __table_args__ = (Index("ix_automation_conditions_rule", "rule_id"),)
+
+
+class AutomationAction(Base):
+    """Одно действие правила."""
+
+    __tablename__ = "automation_actions"
+
+    id: Mapped[int] = mapped_column(Integer, Identity(), primary_key=True)
+    rule_id: Mapped[int] = mapped_column(
+        ForeignKey("automation_rules.id", ondelete="CASCADE"), nullable=False
+    )
+    kind: Mapped[ActionKind] = mapped_column(
+        _enum_column(ActionKind, "automation_action", 16), nullable=False
+    )
+    value: Mapped[str] = mapped_column(String(200), default="", server_default="", nullable=False)
+
+    rule: Mapped[AutomationRule] = relationship(back_populates="actions")
+
+    __table_args__ = (Index("ix_automation_actions_rule", "rule_id"),)
+
+
+class AutomationRun(Base):
+    """След применения правила к заявке.
+
+    Он же — ограничение «правило применяется к заявке не более одного раза»:
+    без него правило по времени срабатывало бы на каждом проходе воркера, пока
+    заявка подходит под условие. Уникальный индекс заодно пропускает одну
+    запись, сколько бы реплик воркера ни работало.
+    """
+
+    __tablename__ = "automation_runs"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    rule_id: Mapped[int] = mapped_column(
+        ForeignKey("automation_rules.id", ondelete="CASCADE"), nullable=False
+    )
+    ticket_id: Mapped[int] = mapped_column(
+        ForeignKey("tickets.id", ondelete="CASCADE"), nullable=False
+    )
+    created_at: Mapped[datetime] = _created_at()
+
+    __table_args__ = (
+        Index("ux_automation_runs_rule_ticket", "rule_id", "ticket_id", unique=True),
+        Index("ix_automation_runs_ticket", "ticket_id"),
+    )
+
+
 class SLAPolicy(Base):
     """Норматив времени реакции и решения."""
 
@@ -463,6 +761,16 @@ class SLAPolicy(Base):
     name: Mapped[str] = mapped_column(String(100), unique=True, nullable=False)
     first_response_mins: Mapped[int] = mapped_column(Integer, nullable=False)
     resolution_mins: Mapped[int] = mapped_column(Integer, nullable=False)
+    # Календарь, в часах которого считается норматив. NULL означает
+    # календарное время — поведение до M15 (ADR-0004).
+    #
+    # RESTRICT: удаление календаря, на который ссылается политика, молча
+    # вернуло бы её сроки к круглосуточному отсчёту.
+    calendar_id: Mapped[int | None] = mapped_column(
+        ForeignKey("business_calendars.id", ondelete="RESTRICT")
+    )
+
+    calendar: Mapped[BusinessCalendar | None] = relationship(lazy="raise")
 
     __table_args__ = (
         CheckConstraint("first_response_mins > 0", name="ck_sla_first_response_positive"),
@@ -522,15 +830,30 @@ class Ticket(Base):
     # сотни одинаковых заявок.
     alert_fingerprint: Mapped[str | None] = mapped_column(String(64))
 
+    # Векторное представление темы и описания: по нему ищутся дубликаты при
+    # создании и похожие решённые заявки для подсказки сотруднику (M14).
+    embedding: Mapped[Any | None] = mapped_column(Vector(EMBEDDING_DIMENSIONS))
+    embedded_hash: Mapped[str | None] = mapped_column(String(64))
+    embedded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
     first_response_due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Момент ухода в ожидание ответа заявителя (M15). Проставлен — значит отсчёт
+    # приостановлен; при возврате в работу рабочее время паузы прибавляется к
+    # обоим срокам, и отметка снимается.
+    sla_paused_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Момент первого ответа сотрудника. Хранится, а не вычисляется запросом по
     # комментариям: воркер эскалации проверяет сроки по всем открытым заявкам
     # разом, и подзапрос к переписке на каждую превратил бы проход в скан.
     first_responded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Момент, когда заявку решили впервые (M15). Хранится по той же причине:
+    # отчёт идёт по всем заявкам разом, и подзапрос в журнал на каждую
+    # превратил бы его в перебор. «Впервые» — чтобы переоткрытая и решённая
+    # снова заявка не улучшала показатель повторно.
     # Отметки зафиксированных нарушений. Служат и признаком «эскалация уже
     # выполнена» — без них каждый проход воркера слал бы письмо заново, — и
     # материалом для отчётности по соблюдению SLA.
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     first_response_breached_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     resolution_breached_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = _created_at()
@@ -567,6 +890,8 @@ class Ticket(Base):
         Index("ix_tickets_category", "category_id"),
         # Очередь команды — основной экран сотрудника поддержки.
         Index("ix_tickets_team_created", "team_id", "created_at"),
+        # Поиск дубликатов при создании и похожих решённых заявок (M14).
+        *_embedding_indexes("tickets"),
         # Один активный инцидент на отпечаток алерта. Частичный: у заявок,
         # заведённых людьми, отпечатка нет, и NULL их не сталкивает.
         Index(
@@ -800,7 +1125,7 @@ class Notification(Base):
     )
     attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
     # Время, раньше которого повторять отправку не следует. Растёт по
-    # экспоненте — см. app.domain.notifications.retry_delay.
+    # экспоненте — см. app.domain.retry.retry_delay.
     next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     error: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = _created_at()
@@ -875,3 +1200,434 @@ class WebhookSubscription(Base):
     endpoint: Mapped[WebhookEndpoint] = relationship(back_populates="subscriptions")
 
     __table_args__ = (Index("ix_webhook_subscriptions_event", "event"),)
+
+
+class TrackerConnection(Base):
+    """Подключённый проект внешнего трекера (M12).
+
+    Общая часть на все трекеры: куда ходим и по каким правилам синхронизируем.
+    Способ аутентификации лежит в дочерней таблице своего вида — как у
+    источников личности. Токен GitLab, тройка «app_id + installation_id +
+    приватный ключ» GitHub и пара «адрес почты + API-токен» Jira не
+    пересекаются ни одним полем, и общая таблица означала бы колонки, пустые у
+    двух третей строк.
+    """
+
+    __tablename__ = "tracker_connections"
+
+    id: Mapped[int] = mapped_column(Integer, Identity(), primary_key=True)
+    # Короткий код для адресов вебхуков: /integrations/trackers/{code}.
+    # Подставлять числовой идентификатор нельзя — он подсказывает, сколько
+    # интеграций заведено, и перебирается.
+    code: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    name: Mapped[str] = mapped_column(String(100), nullable=False)
+    kind: Mapped[TrackerKind] = mapped_column(
+        _enum_column(TrackerKind, "tracker_kind", 16), nullable=False
+    )
+    is_active: Mapped[bool] = mapped_column(
+        Boolean, default=True, server_default=true(), nullable=False
+    )
+
+    # Адрес установки: https://gitlab.example.com, https://api.github.com,
+    # https://org.atlassian.net. Свой адрес есть у всех трёх: все трое
+    # ставятся и на своём железе.
+    base_url: Mapped[str] = mapped_column(Text, nullable=False)
+    # Проект на стороне трекера: «group/project» и числовой id у GitLab,
+    # «owner/repo» у GitHub, ключ проекта у Jira.
+    project: Mapped[str] = mapped_column(String(255), nullable=False)
+
+    # Общий секрет входящего вебхука. Хранится открытым: проверка подписи
+    # требует самого секрета, а не его хэша. Наружу через API не отдаётся.
+    webhook_secret: Mapped[str | None] = mapped_column(String(128))
+    # Идентификатор учётной записи, от имени которой мы ходим в трекер.
+    # Выясняется при проверке соединения и служит вторым рубежом против петли:
+    # события её авторства не разбираются.
+    account_id: Mapped[str | None] = mapped_column(String(128))
+
+    # Комментарий из трекера приходит внутренней заметкой: обсуждение
+    # разработчиков заявителю чаще вредно, чем полезно. Ошибка в эту сторону
+    # исправляется словами, в обратную — уже нет.
+    comments_internal: Mapped[bool] = mapped_column(
+        Boolean, default=True, server_default=true(), nullable=False
+    )
+    # Переносить ли состояние задачи на заявку. Выключается там, где трекер
+    # ведут по своим правилам и закрытие задачи ничего не говорит о заявке.
+    sync_status: Mapped[bool] = mapped_column(
+        Boolean, default=True, server_default=true(), nullable=False
+    )
+
+    created_at: Mapped[datetime] = _created_at()
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=utcnow,
+        server_default=func.now(),
+        onupdate=utcnow,
+        nullable=False,
+    )
+
+    links: Mapped[list[TicketLink]] = relationship(
+        back_populates="connection", cascade="all, delete-orphan", lazy="raise"
+    )
+    github: Mapped[GitHubInstallation | None] = relationship(
+        back_populates="connection", cascade="all, delete-orphan", lazy="raise", uselist=False
+    )
+    gitlab: Mapped[GitLabProject | None] = relationship(
+        back_populates="connection", cascade="all, delete-orphan", lazy="raise", uselist=False
+    )
+    jira: Mapped[JiraProject | None] = relationship(
+        back_populates="connection", cascade="all, delete-orphan", lazy="raise", uselist=False
+    )
+
+    __table_args__ = (Index("ix_tracker_connections_kind", "kind"),)
+
+
+class TicketLink(Base):
+    """Связь заявки с задачей во внешнем трекере (M12).
+
+    Отдельная таблица, а не пара колонок в ``tickets``: из одного обращения
+    рождается и issue в бэкенде, и задача у смежников.
+
+    Строка заводится **до** обращения к трекеру, в состоянии ``pending``, и
+    служит якорем идемпотентности: порядок «сначала создали задачу, потом
+    записали связь» оставляет окно, в котором процесс умирает между шагами, а
+    повтор заводит вторую задачу.
+    """
+
+    __tablename__ = "ticket_links"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    ticket_id: Mapped[int] = mapped_column(
+        ForeignKey("tickets.id", ondelete="CASCADE"), nullable=False
+    )
+    connection_id: Mapped[int] = mapped_column(
+        ForeignKey("tracker_connections.id", ondelete="CASCADE"), nullable=False
+    )
+    kind: Mapped[LinkKind] = mapped_column(
+        _enum_column(LinkKind, "ticket_link_kind", 16),
+        default=LinkKind.ISSUE,
+        server_default=LinkKind.ISSUE.value,
+        nullable=False,
+    )
+    # Идентификатор задачи у трекера: iid в GitLab, number в GitHub, ключ в
+    # Jira. NULL, пока задача не создана.
+    external_id: Mapped[str | None] = mapped_column(String(64))
+    url: Mapped[str | None] = mapped_column(Text)
+    title: Mapped[str | None] = mapped_column(String(255))
+    state: Mapped[LinkState] = mapped_column(
+        _enum_column(LinkState, "ticket_link_state", 16),
+        default=LinkState.PENDING,
+        server_default=LinkState.PENDING.value,
+        nullable=False,
+    )
+    # Кто связал. NULL — связь появилась из вебхука: разработчик написал
+    # «Closes HD-123» в задаче, которую мы не заводили.
+    created_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
+    )
+    # Когда состояние последний раз подтверждено трекером. Копия устаревает,
+    # если вебхук потерян, и это показывает, насколько.
+    last_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = _created_at()
+
+    ticket: Mapped[Ticket] = relationship(lazy="raise")
+    connection: Mapped[TrackerConnection] = relationship(back_populates="links")
+
+    __table_args__ = (
+        # Одна задача трекера — одна связь. Повторный вебхук о той же задаче не
+        # должен заводить вторую строку.
+        Index(
+            "uq_ticket_links_external",
+            "connection_id",
+            "external_id",
+            unique=True,
+            postgresql_where=text("external_id IS NOT NULL"),
+            sqlite_where=text("external_id IS NOT NULL"),
+        ),
+        Index("ix_ticket_links_ticket", "ticket_id"),
+    )
+
+
+class GitHubInstallation(Base):
+    """Параметры установки GitHub App (M12).
+
+    Дочерняя таблица к ``tracker_connections``: у GitHub, GitLab и Jira не
+    совпадает ни одно поле аутентификации, и общая таблица означала бы колонки,
+    пустые у двух третей строк.
+
+    GitHub App, а не персональный токен: у приложения права ограничены
+    выбранными репозиториями и выданы организацией, а не человеком, — при его
+    увольнении интеграция продолжает работать. Приватный ключ хранится как
+    есть: подписать им JWT можно только имея сам ключ.
+    """
+
+    __tablename__ = "github_installations"
+
+    connection_id: Mapped[int] = mapped_column(
+        ForeignKey("tracker_connections.id", ondelete="CASCADE"), primary_key=True
+    )
+    # Идентификатор самого приложения и идентификатор его установки в
+    # организации: первый называет приложение, второй — где оно поставлено.
+    app_id: Mapped[str] = mapped_column(String(32), nullable=False)
+    installation_id: Mapped[str] = mapped_column(String(32), nullable=False)
+    private_key: Mapped[str] = mapped_column(Text, nullable=False)
+
+    connection: Mapped[TrackerConnection] = relationship(back_populates="github")
+
+
+class GitLabProject(Base):
+    """Параметры доступа к проекту GitLab (M12).
+
+    Токен проекта, а не персональный: он принадлежит проекту, а не человеку, и
+    переживает его увольнение. Права ограничиваются при выпуске — интеграции
+    достаточно ``api`` на одном проекте.
+
+    Хранится открытым: подписать им ничего нельзя, он предъявляется как есть в
+    заголовке ``PRIVATE-TOKEN``.
+    """
+
+    __tablename__ = "gitlab_projects"
+
+    connection_id: Mapped[int] = mapped_column(
+        ForeignKey("tracker_connections.id", ondelete="CASCADE"), primary_key=True
+    )
+    token: Mapped[str] = mapped_column(String(255), nullable=False)
+
+    connection: Mapped[TrackerConnection] = relationship(back_populates="gitlab")
+
+
+class JiraProject(Base):
+    """Параметры доступа к проекту Jira (M12).
+
+    Два способа аутентификации под одной записью, потому что Jira их и
+    предлагает два: в облаке — Basic из адреса почты и API-токена, в Data
+    Center — токен предъявляется как Bearer. Признак — заполненный ``email``.
+
+    ``close_transition`` — идентификатор или имя перехода, закрывающего задачу.
+    У Jira нет действия «закрыть»: есть переходы рабочего процесса, свои в
+    каждом проекте. Пусто — переход ищется по категории целевого статуса, и это
+    работает, пока в процессе один путь в «Готово».
+    """
+
+    __tablename__ = "jira_projects"
+
+    connection_id: Mapped[int] = mapped_column(
+        ForeignKey("tracker_connections.id", ondelete="CASCADE"), primary_key=True
+    )
+    email: Mapped[str | None] = mapped_column(String(255))
+    token: Mapped[str] = mapped_column(String(512), nullable=False)
+    close_transition: Mapped[str | None] = mapped_column(String(64))
+
+    connection: Mapped[TrackerConnection] = relationship(back_populates="jira")
+
+
+class TrackerOperation(Base):
+    """Операция, которую нужно выполнить в трекере (M12).
+
+    Устройство то же, что у очереди уведомлений (ARCH-06): строка здесь —
+    источник истины, список в Valkey — сигнал воркеру. Отдельная таблица, а не
+    новый канал в ``notifications``: у уведомления нет результата, который надо
+    записать обратно, а у операции есть — созданная задача и её адрес.
+    """
+
+    __tablename__ = "tracker_operations"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    # Операция ссылается на связь, а не на заявку: связь и есть якорь
+    # идемпотентности, по ней повтор узнаёт уже созданную задачу.
+    link_id: Mapped[int] = mapped_column(
+        ForeignKey("ticket_links.id", ondelete="CASCADE"), nullable=False
+    )
+    kind: Mapped[OperationKind] = mapped_column(
+        _enum_column(OperationKind, "tracker_operation_kind", 24), nullable=False
+    )
+    status: Mapped[OperationStatus] = mapped_column(
+        _enum_column(OperationStatus, "tracker_operation_status", 16),
+        default=OperationStatus.QUEUED,
+        server_default=OperationStatus.QUEUED.value,
+        nullable=False,
+    )
+    # Тело операции в JSON-строке: текст комментария, причина закрытия.
+    # Состав зависит от вида, и разносить его по колонкам значило бы
+    # завести по колонке на каждый вид операции.
+    payload: Mapped[str] = mapped_column(Text, nullable=False)
+    attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
+    next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    error: Mapped[str | None] = mapped_column(String(500))
+    created_at: Mapped[datetime] = _created_at()
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=utcnow,
+        server_default=func.now(),
+        onupdate=utcnow,
+        nullable=False,
+    )
+
+    link: Mapped[TicketLink] = relationship(lazy="raise")
+
+    __table_args__ = (Index("ix_tracker_operations_status", "status", "next_attempt_at"),)
+
+
+class TrackerEvent(Base):
+    """Журнал уже учтённого по соединению (M12).
+
+    Две записи одной формы, потому что вопрос к ним один — «это мы уже
+    видели?»:
+
+    * разобранная доставка вебхука — трекер повторяет её при любом сомнении в
+      успехе, и без журнала комментарий разработчика попадал бы в заявку
+      дважды;
+    * созданный нами объект (``comment:<id>``) — первый рубеж против петли:
+      вебхук о нашем же комментарии приходит наравне с чужими.
+
+    Устроено как ``inbound_emails``: уникальность обеспечивает СУБД, а не
+    проверка «сначала посчитаем, потом вставим».
+    """
+
+    __tablename__ = "tracker_events"
+
+    connection_id: Mapped[int] = mapped_column(
+        ForeignKey("tracker_connections.id", ondelete="CASCADE"), primary_key=True
+    )
+    # Идентификатор доставки (X-Gitlab-Event-UUID, X-GitHub-Delivery) либо
+    # ссылка на созданный нами объект в виде ``comment:<id>``. Пространства не
+    # пересекаются: у трекеров идентификатор доставки — UUID.
+    delivery_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    event: Mapped[str | None] = mapped_column(String(64))
+    # Почему событие не изменило заявку: эхо, неизвестная задача, выключенная
+    # синхронизация. Пусто — событие разобрано.
+    skipped_reason: Mapped[str | None] = mapped_column(String(64))
+    created_at: Mapped[datetime] = _created_at()
+
+    __table_args__ = (Index("ix_tracker_events_created", "created_at"),)
+
+
+# Выражение полнотекстового индекса статей. Заголовок весит больше тела
+# (`A` против `B`): совпадение в заголовке почти всегда значит больше, чем
+# упоминание в середине текста.
+KB_FTS_EXPRESSION = (
+    "setweight(to_tsvector('russian', coalesce(title, '')), 'A') || "
+    "setweight(to_tsvector('russian', coalesce(body, '')), 'B')"
+)
+
+
+class KnowledgeArticle(Base):
+    """Статья базы знаний (M14).
+
+    Текущее содержимое лежит здесь, история правок — в
+    ``kb_article_versions``. Обратное устройство (только версии, текущая
+    отмечена флагом) потребовало бы join на каждый поиск ради строки, которую
+    и так можно держать под рукой.
+
+    Полнотекстовый индекс объявлен в миграции по выражению
+    ``to_tsvector('russian', title || body)``: генерируемую колонку SQLite не
+    создаст, а быстрые тесты идут на нём. Сам поиск — поведение СУБД, и его
+    тесты живут в ``tests/integration``.
+    """
+
+    __tablename__ = "kb_articles"
+
+    id: Mapped[int] = mapped_column(Integer, Identity(), primary_key=True)
+    # Адрес статьи. Попадает в ссылки и закладки, поэтому латиницей.
+    slug: Mapped[str] = mapped_column(String(100), unique=True, nullable=False)
+    title: Mapped[str] = mapped_column(String(255), nullable=False)
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+
+    # SET NULL: удаление категории не должно уносить написанные статьи.
+    category_id: Mapped[int | None] = mapped_column(
+        ForeignKey("categories.id", ondelete="SET NULL")
+    )
+    visibility: Mapped[Visibility] = mapped_column(
+        _enum_column(Visibility, "kb_visibility", 16),
+        default=Visibility.PUBLIC,
+        server_default=Visibility.PUBLIC.value,
+        nullable=False,
+    )
+    state: Mapped[ArticleState] = mapped_column(
+        _enum_column(ArticleState, "kb_article_state", 16),
+        default=ArticleState.DRAFT,
+        server_default=ArticleState.DRAFT.value,
+        nullable=False,
+    )
+
+    # Номер текущей версии. Растёт при каждой правке содержимого и служит
+    # защитой от потери чужих изменений: редактор присылает номер, который
+    # видел, и расхождение означает, что статью успели изменить.
+    version: Mapped[int] = mapped_column(Integer, default=1, server_default="1", nullable=False)
+
+    # SET NULL: увольнение автора не должно уносить статью.
+    author_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
+    )
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    # Векторное представление заголовка и текста. NULL — вектор ещё не
+    # посчитан: считает его фоновый воркер, а не обработчик запроса, потому что
+    # это обращение к чужой модели по сети.
+    embedding: Mapped[Any | None] = mapped_column(Vector(EMBEDDING_DIMENSIONS))
+    # Отпечаток текста, по которому посчитан вектор. Расхождение с текущим
+    # означает, что статью правили и вектор пора пересчитать.
+    #
+    # Отпечаток, а не отметка времени: запись самого вектора двигает
+    # ``updated_at``, и по времени статья вечно выглядела бы устаревшей —
+    # воркер пересчитывал бы её бесконечно.
+    embedded_hash: Mapped[str | None] = mapped_column(String(64))
+    embedded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    created_at: Mapped[datetime] = _created_at()
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=utcnow,
+        server_default=func.now(),
+        onupdate=utcnow,
+        nullable=False,
+    )
+
+    category: Mapped[Category | None] = relationship(lazy="raise")
+    versions: Mapped[list[KnowledgeVersion]] = relationship(
+        back_populates="article", cascade="all, delete-orphan", lazy="raise"
+    )
+
+    __table_args__ = (
+        Index("ix_kb_articles_state", "state", "visibility"),
+        Index("ix_kb_articles_category", "category_id"),
+        # Полнотекстовый индекс с русской морфологией. DDL выпускается только
+        # для PostgreSQL: функции `to_tsvector` в SQLite нет, а быстрые тесты
+        # идут на нём. В метаданных он остаётся — иначе автогенератор миграций
+        # считал бы его лишним и предлагал удалить.
+        #
+        # Выражение обязано совпадать с тем, что в запросе поиска и в
+        # миграции, посимвольно: иначе PostgreSQL индекс не применит и молча
+        # уйдёт в последовательный просмотр.
+        Index(
+            "ix_kb_articles_fts",
+            text(KB_FTS_EXPRESSION),
+            postgresql_using="gin",
+        ).ddl_if(dialect="postgresql"),
+        *_embedding_indexes("kb_articles"),
+    )
+
+
+class KnowledgeVersion(Base):
+    """Снимок статьи на момент правки (M14).
+
+    Append-only: строки здесь не изменяются и не удаляются, пока жива сама
+    статья. Нужен, чтобы показать, что именно поменялось, и вернуться к
+    прежнему тексту — ответ в базе знаний бывает испорчен неудачной правкой,
+    и восстанавливать его по памяти дорого.
+    """
+
+    __tablename__ = "kb_article_versions"
+
+    article_id: Mapped[int] = mapped_column(
+        ForeignKey("kb_articles.id", ondelete="CASCADE"), primary_key=True
+    )
+    version: Mapped[int] = mapped_column(Integer, primary_key=True)
+    title: Mapped[str] = mapped_column(String(255), nullable=False)
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    # Кто правил. NULL — учётная запись удалена.
+    author_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
+    )
+    created_at: Mapped[datetime] = _created_at()
+
+    article: Mapped[KnowledgeArticle] = relationship(back_populates="versions")

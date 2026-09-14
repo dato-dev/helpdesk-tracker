@@ -21,6 +21,8 @@ from app.db.models import (
     Category,
     Comment,
     IdentityProvider,
+    KnowledgeArticle,
+    KnowledgeVersion,
     LdapDirectory,
     Notification,
     Priority,
@@ -29,7 +31,9 @@ from app.db.models import (
     Team,
     TeamMember,
     Ticket,
+    TicketLink,
     TicketStatus,
+    TrackerConnection,
     User,
     UserRole,
     WebhookEndpoint,
@@ -37,9 +41,11 @@ from app.db.models import (
 )
 from app.domain.events import TicketEvent
 from app.domain.identity import ProviderKind
+from app.domain.knowledge import ArticleState, Visibility
 from app.domain.ldap import TlsMode
 from app.domain.notifications import NotificationChannel
 from app.domain.tickets import TicketStatusCode
+from app.domain.trackers import LinkKind, LinkState, TrackerKind
 from app.domain.webhooks import WebhookFormat
 
 if TYPE_CHECKING:
@@ -274,6 +280,91 @@ async def create_webhook(
         db.add(WebhookSubscription(endpoint_id=endpoint.id, event=event))
     await db.flush()
     return endpoint
+
+
+async def create_tracker(
+    db: AsyncSession,
+    *,
+    kind: TrackerKind = TrackerKind.GITLAB,
+    name: str | None = None,
+    code: str | None = None,
+    account_id: str | None = "bot-1",
+    base_url: str = "https://gitlab.example.com",
+    project: str = "team/backend",
+    **extra: Any,
+) -> TrackerConnection:
+    """Создать подключённый проект трекера."""
+    connection = TrackerConnection(
+        code=code or unique("tracker"),
+        name=name or unique("Трекер"),
+        kind=kind,
+        base_url=base_url,
+        project=project,
+        account_id=account_id,
+        **extra,
+    )
+    db.add(connection)
+    await db.flush()
+    return connection
+
+
+async def create_link(
+    db: AsyncSession,
+    *,
+    ticket_id: int,
+    connection_id: int,
+    external_id: str | None = "17",
+    state: LinkState = LinkState.OPEN,
+    **extra: Any,
+) -> TicketLink:
+    """Создать связь заявки с задачей трекера."""
+    link = TicketLink(
+        ticket_id=ticket_id,
+        connection_id=connection_id,
+        kind=LinkKind.ISSUE,
+        external_id=external_id,
+        url=f"https://gitlab.example.com/team/backend/-/issues/{external_id}",
+        title="HD-1 Тестовая задача",
+        state=state,
+        **extra,
+    )
+    db.add(link)
+    await db.flush()
+    return link
+
+
+async def create_article(
+    db: AsyncSession,
+    *,
+    title: str = "Как подключить принтер",
+    body: str = "Откройте «Параметры», выберите «Принтеры», нажмите «Добавить».",
+    slug: str | None = None,
+    state: ArticleState = ArticleState.PUBLISHED,
+    visibility: Visibility = Visibility.PUBLIC,
+    author_id: UUID | None = None,
+    **extra: Any,
+) -> KnowledgeArticle:
+    """Создать статью базы знаний."""
+    article = KnowledgeArticle(
+        slug=slug or unique("st"),
+        title=title,
+        body=body,
+        state=state,
+        visibility=visibility,
+        version=1,
+        author_id=author_id,
+        **extra,
+    )
+    db.add(article)
+    await db.flush()
+
+    db.add(
+        KnowledgeVersion(
+            article_id=article.id, version=1, title=title, body=body, author_id=author_id
+        )
+    )
+    await db.flush()
+    return article
 
 
 async def create_notification(

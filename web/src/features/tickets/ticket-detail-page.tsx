@@ -15,6 +15,7 @@ import {
   useDeleteComment,
   useDeleteTicket,
   useGetTicket,
+  useGetTicketTriage,
   useListTicketComments,
   useListTicketHistory,
   useListUsers,
@@ -46,8 +47,12 @@ import {
 import { Separator } from '@/components/ui/separator';
 import { Textarea } from '@/components/ui/textarea';
 import { useSession } from '@/features/auth/session';
+import { TicketAssistant } from '@/features/tickets/components/ticket-assistant';
 import { TicketBadges } from '@/features/tickets/components/ticket-badges';
+import { TicketLinks } from '@/features/tickets/components/ticket-links';
+import { TicketRating } from '@/features/tickets/components/ticket-rating';
 import { TicketTimeline } from '@/features/tickets/components/ticket-timeline';
+import { TicketTriage } from '@/features/tickets/components/ticket-triage';
 import { canTransition, useReference } from '@/features/tickets/reference';
 import { formatDateTime } from '@/lib/format';
 
@@ -68,6 +73,11 @@ export function TicketDetailPage({ ticketId }: { ticketId: number }) {
   // Имена авторов: комментарии и журнал содержат только идентификаторы, а
   // список пользователей доступен лишь сотрудникам (SEC-01).
   const usersQuery = useListUsers({ limit: USER_PAGE_SIZE }, { query: { enabled: isStaff } });
+
+  // Тот же запрос, что рисует карточку разбора: TanStack Query отдаёт обоим
+  // один ответ. Отсюда же известно, настроена ли генеративная модель, — ради
+  // двух кнопок отдельный запрос на каждой карточке заводить незачем.
+  const triageQuery = useGetTicketTriage(ticketId, { query: { enabled: isStaff } });
 
   const addComment = useAddTicketComment();
   const changeStatus = useChangeTicketStatus();
@@ -184,6 +194,8 @@ export function TicketDetailPage({ ticketId }: { ticketId: number }) {
             </CardContent>
           </Card>
 
+          <TicketLinks ticketId={ticket.id} canLink={isStaff} />
+
           <Card>
             <CardHeader>
               <CardTitle>{t('timeline.title')}</CardTitle>
@@ -225,6 +237,29 @@ export function TicketDetailPage({ ticketId }: { ticketId: number }) {
                     setBody(event.target.value);
                   }}
                 />
+                {/*
+                  * Помощь модели — рядом с полем ответа, куда и попадает
+                  * черновик. Правит и отправляет его сотрудник: система
+                  * заявителю ничего не пишет.
+                  */}
+                {/*
+            * Оценка (M15): ставит её заявитель на своей завершённой заявке,
+            * сотрудник видит уже поставленную — это отзыв о его работе.
+            */}
+          <TicketRating
+            ticketId={ticket.id}
+            isFinished={currentStatusCode === 'resolved' || currentStatusCode === 'closed'}
+            canRate={ticket.requester_id === user?.id}
+          />
+
+          {isStaff && triageQuery.data?.assistant_available && (
+                  <TicketAssistant
+                    ticketId={ticket.id}
+                    hasConversation={(commentsQuery.data ?? []).length > 0}
+                    onDraft={setBody}
+                  />
+                )}
+
                 <div className="flex flex-wrap items-center gap-3">
                   {isStaff && (
                     <div className="flex items-center gap-2">
@@ -297,6 +332,13 @@ export function TicketDetailPage({ ticketId }: { ticketId: number }) {
               )}
             </CardContent>
           </Card>
+
+          {/*
+            * Подсказки классификатора — сотруднику: заявителю они ничего не
+            * дают, а перечень похожих закрытых заявок показал бы ему чужие
+            * обращения. Сервер отвечает ему 403, поэтому запроса он и не шлёт.
+            */}
+          {isStaff && <TicketTriage ticketId={ticket.id} categoryId={ticket.category_id} />}
 
           <Card>
             <CardHeader>

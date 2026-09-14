@@ -1,0 +1,90 @@
+# Миграции схемы (M9).
+#
+# Отдельный Job, а не init-контейнер в Deployment: init-контейнер означает
+# столько одновременных миграций, сколько реплик, а Alembic блокировки не
+# берёт — две параллельные попытки применить ревизию это гонка на уровне схемы
+# (ADR-0019).
+#
+# Job неизменяем: повторное применение с другим образом Kubernetes отвергнет.
+# Поэтому на каждый релиз он пересоздаётся — см. k8s/README.md.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: helpdesk-migrations
+  namespace: helpdesk
+  labels:
+    app.kubernetes.io/name: migrations
+    app.kubernetes.io/component: migration
+    app.kubernetes.io/part-of: helpdesk-tracker
+spec:
+  # Три попытки: падение из-за недоступной базы имеет смысл повторить, падение
+  # из-за неверной миграции — нет, и бесконечный повтор только скрыл бы её.
+  backoffLimit: 3
+  # Завершившийся Job убирается через сутки: он нужен ровно до тех пор, пока по
+  # нему читают журнал.
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: migrations
+        app.kubernetes.io/component: migration
+    spec:
+      restartPolicy: OnFailure
+      serviceAccountName: helpdesk-migrations
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        # База поднимается дольше, чем планируется Job. Ждать её здесь дешевле,
+        # чем расходовать попытки на `connection refused`.
+        - name: wait-for-postgres
+          image: pgvector/pgvector:pg16
+          command:
+            - sh
+            - -c
+            - until pg_isready -h helpdesk-postgres -p 5432 -U helpdesk; do sleep 2; done
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            runAsUser: 999
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              cpu: 100m
+              memory: 64Mi
+      containers:
+        - name: migrations
+          image: dato1/helpdesk-tracker-backend:v2.2.0
+          command: ["alembic", "-c", "app/alembic.ini", "upgrade", "head"]
+          envFrom:
+            - configMapRef:
+                name: helpdesk-config
+            - secretRef:
+                name: helpdesk-secrets
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+      volumes:
+        - name: tmp
+          emptyDir: {}

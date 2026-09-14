@@ -156,21 +156,53 @@ async function toResult<T>(response: Response): Promise<T> {
  *
  * Мутатор сгенерированного клиента: сигнатура задана orval и меняться не должна.
  */
-export async function apiFetch<T>(url: string, options: RequestInit = {}): Promise<T> {
+async function send(url: string, options: RequestInit): Promise<Response> {
   const response = await fetch(`${API_BASE}${url}`, withAuth(options));
 
   const isSessionEndpoint = SESSION_ENDPOINTS.some((path) => url.startsWith(path));
   if (response.status !== HTTP_UNAUTHORIZED || isSessionEndpoint) {
-    return toResult<T>(response);
+    return response;
   }
 
   // Access-токен истёк — обновляем сессию и повторяем запрос ровно один раз.
   if (await refreshOnce()) {
-    return toResult<T>(await fetch(`${API_BASE}${url}`, withAuth(options)));
+    return fetch(`${API_BASE}${url}`, withAuth(options));
   }
 
   clearAccessToken();
-  return toResult<T>(response);
+  return response;
+}
+
+export async function apiFetch<T>(url: string, options: RequestInit = {}): Promise<T> {
+  return toResult<T>(await send(url, options));
+}
+
+/**
+ * Скачать файл, отданный API.
+ *
+ * Обычной ссылкой этого не сделать: access-токен живёт в памяти (SEC-09), и
+ * переход по `<a href>` ушёл бы без заголовка авторизации. Поэтому файл
+ * забирается тем же путём, что и остальные запросы, а в загрузки браузера
+ * попадает через временную ссылку на объект.
+ */
+export async function apiDownload(url: string, filename: string): Promise<void> {
+  const response = await send(url, {});
+  if (!response.ok) {
+    const body: unknown = await response.json().catch(() => null);
+    const problem = isProblemBody(body) ? body : null;
+    throw new ApiError(response.status, problem, problem?.errors ?? []);
+  }
+
+  const href = URL.createObjectURL(await response.blob());
+  try {
+    const link = document.createElement('a');
+    link.href = href;
+    link.download = filename;
+    link.click();
+  } finally {
+    // Объект живёт до перезагрузки страницы, а файл уже у браузера.
+    URL.revokeObjectURL(href);
+  }
 }
 
 /** Признак ошибки API — для сужения типа в обработчиках. */

@@ -32,6 +32,19 @@ Object.defineProperties(globalThis, {
   AbortController: { value: nodeController.constructor, writable: true, configurable: true },
   AbortSignal: { value: nodeController.signal.constructor, writable: true, configurable: true },
 });
+/*
+ * jsdom не реализует часть браузерного API, на которое опирается Radix: без
+ * `hasPointerCapture` выпадающий список не открывается, без `scrollIntoView` —
+ * падает при выборе пункта. Заглушки нужны только среде: в браузере оба метода
+ * есть, и подменять в коде приложения нечего.
+ */
+Object.defineProperties(Element.prototype, {
+  hasPointerCapture: { value: () => false, writable: true, configurable: true },
+  setPointerCapture: { value: () => undefined, writable: true, configurable: true },
+  releasePointerCapture: { value: () => undefined, writable: true, configurable: true },
+  scrollIntoView: { value: () => undefined, writable: true, configurable: true },
+});
+
 beforeAll(async () => {
   server.listen({ onUnhandledRequest: 'error' });
 

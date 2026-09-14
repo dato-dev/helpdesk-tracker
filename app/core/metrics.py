@@ -78,6 +78,49 @@ tickets_from_channel_total = Counter(
     registry=REGISTRY,
 )
 
+tracker_events_total = Counter(
+    "helpdesk_tracker_events_total",
+    "Число разобранных вебхуков трекеров задач",
+    labelnames=("kind", "outcome"),
+    registry=REGISTRY,
+)
+
+tracker_operations_total = Counter(
+    "helpdesk_tracker_operations_total",
+    "Число выполненных операций в трекерах задач",
+    labelnames=("kind", "result"),
+    registry=REGISTRY,
+)
+
+triage_suggestions_total = Counter(
+    "helpdesk_triage_suggestions_total",
+    "Число решений классификатора при разборе новой заявки",
+    # `applied` — категория проставлена, `declined` — уверенности не хватило и
+    # решение оставлено человеку. Их отношение и есть покрытие классификатора:
+    # доля applied, упавшая после смены справочника категорий, видна сразу.
+    labelnames=("outcome",),
+    registry=REGISTRY,
+)
+
+llm_requests_total = Counter(
+    "helpdesk_llm_requests_total",
+    "Число обращений к генеративной модели",
+    # `kind` — черновик или сводка, `outcome` — получилось, отказ поставщика
+    # или упёрлись в лимит сотрудника. По этой метрике считают расход: модель
+    # вызывается только нажатием кнопки, и её рост — это рост счёта.
+    labelnames=("kind", "outcome"),
+    registry=REGISTRY,
+)
+
+automation_runs_total = Counter(
+    "helpdesk_automation_runs_total",
+    "Число срабатываний правил автоматизации",
+    # Метка — вид триггера, а не название правила: правил заводят десятки, и
+    # каждое завело бы отдельный временной ряд.
+    labelnames=("trigger",),
+    registry=REGISTRY,
+)
+
 ticket_status_transitions_total = Counter(
     "helpdesk_ticket_status_transitions_total",
     "Число переходов заявки между статусами",

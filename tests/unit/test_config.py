@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import re
+from pathlib import Path
+
 import pytest
 from pydantic import ValidationError
 
@@ -166,3 +169,18 @@ def test_proxy_credentials_are_not_printed(clean_env: pytest.MonkeyPatch) -> Non
     assert "s3cret-pass" not in repr(settings)
     assert settings.TELEGRAM_PROXY_URL is not None
     assert settings.TELEGRAM_PROXY_URL.get_secret_value() == proxy
+
+
+def test_env_example_documents_every_setting() -> None:
+    """Каждое поле `Settings` описано в `.env.example`.
+
+    Файл — единственный список настроек, который читает разворачивающий: ни в
+    ConfigMap, ни в compose полного перечня нет. Настройка, добавленная в
+    модель и забытая здесь, существует только для того, кто читал исходный код,
+    — так потерялись `AUTOMATION_*`, появившиеся в M15.
+    """
+    text = Path(".env.example").read_text(encoding="utf-8")
+    documented = set(re.findall(r"^([A-Z][A-Z0-9_]*)=", text, re.M))
+    missing = sorted(set(Settings.model_fields) - documented)
+
+    assert missing == [], f"не описаны в .env.example: {missing}"

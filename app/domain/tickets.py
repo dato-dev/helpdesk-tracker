@@ -12,6 +12,8 @@ from datetime import timedelta
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
+from app.domain.worktime import Schedule, add_working_time
+
 if TYPE_CHECKING:
     from datetime import datetime
 
@@ -74,22 +76,59 @@ class SlaDeadlines:
 
 
 def compute_sla_deadlines(
-    started_at: datetime, first_response_mins: int, resolution_mins: int
+    started_at: datetime,
+    first_response_mins: int,
+    resolution_mins: int,
+    schedule: Schedule | None = None,
 ) -> SlaDeadlines:
     """Рассчитать сроки первого ответа и решения.
 
-    Отсчёт ведётся в календарном времени. Учёт рабочих часов и праздников —
-    задача M15: заявка, поступившая в пятницу вечером, сейчас «просрочится» за
-    выходные.
+    ``schedule`` задаёт рабочие часы политики. Без него отсчёт идёт в
+    календарном времени — поведение до M15 (ADR-0004): заявка, поступившая в
+    пятницу вечером, «просрочится» за выходные. С ним норматив расходуется
+    только в рабочее время (ADR-0016).
     """
     if first_response_mins <= 0 or resolution_mins <= 0:
         raise ValueError("Нормативы SLA должны быть положительными")
     if resolution_mins < first_response_mins:
         raise ValueError("Срок решения не может быть раньше срока первого ответа")
 
+    if schedule is None:
+        return SlaDeadlines(
+            first_response_due_at=started_at + timedelta(minutes=first_response_mins),
+            resolution_due_at=started_at + timedelta(minutes=resolution_mins),
+        )
+
     return SlaDeadlines(
-        first_response_due_at=started_at + timedelta(minutes=first_response_mins),
-        resolution_due_at=started_at + timedelta(minutes=resolution_mins),
+        first_response_due_at=add_working_time(started_at, first_response_mins, schedule),
+        resolution_due_at=add_working_time(started_at, resolution_mins, schedule),
+    )
+
+
+def shift_deadlines(
+    deadlines: SlaDeadlines, minutes: int, schedule: Schedule | None = None
+) -> SlaDeadlines:
+    """Отодвинуть оба срока на заданное число минут.
+
+    Нужна паузе SLA: пока ждали ответа заявителя, время шло не против
+    поддержки, и на столько же сдвигается срок. Сдвиг идёт по тем же правилам,
+    по которым срок считался: у политики с календарём — по рабочим часам.
+
+    Неположительный сдвиг ничего не меняет: пауза короче минуты — не повод
+    трогать сроки.
+    """
+    if minutes <= 0:
+        return deadlines
+
+    if schedule is None:
+        return SlaDeadlines(
+            first_response_due_at=deadlines.first_response_due_at + timedelta(minutes=minutes),
+            resolution_due_at=deadlines.resolution_due_at + timedelta(minutes=minutes),
+        )
+
+    return SlaDeadlines(
+        first_response_due_at=add_working_time(deadlines.first_response_due_at, minutes, schedule),
+        resolution_due_at=add_working_time(deadlines.resolution_due_at, minutes, schedule),
     )
 
 

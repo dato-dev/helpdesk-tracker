@@ -31,7 +31,11 @@ import { Button } from '@/components/ui/button';
 import { LoginPage } from '@/features/auth/login-page';
 import { RegisterPage } from '@/features/auth/register-page';
 import { SsoCallbackPage } from '@/features/auth/sso-callback-page';
+import { AnalyticsPage } from '@/features/analytics/analytics-page';
 import { DashboardPage } from '@/features/dashboard/dashboard-page';
+import { ArticleEditorPage } from '@/features/knowledge/article-editor-page';
+import { ArticlePage } from '@/features/knowledge/article-page';
+import { KnowledgePage } from '@/features/knowledge/knowledge-page';
 import { NotificationsPage } from '@/features/notifications/notifications-page';
 import { ProfilePage } from '@/features/profile/profile-page';
 import { TicketDetailPage } from '@/features/tickets/ticket-detail-page';
@@ -154,12 +158,74 @@ const ticketDetailRoute = createRoute({
   component: TicketDetailRoute,
 });
 
+const knowledgeRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: '/knowledge',
+  component: KnowledgePage,
+});
+
+/*
+ * Писать статьи может сотрудник: статья — это ответ от имени службы. Сервер
+ * отвечает заявителю 403 и без обёртки, но показывать ему форму, которую всё
+ * равно не сохранить, незачем.
+ */
+const articleNewRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: '/knowledge/new',
+  component: () => (
+    <RequireRole allow="staff">
+      <ArticleEditorPage />
+    </RequireRole>
+  ),
+});
+
+function ArticleRoute() {
+  const { articleId } = useParams({ from: '/app/knowledge/$articleId' });
+  return <ArticlePage articleId={Number(articleId)} />;
+}
+
+const articleRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: '/knowledge/$articleId',
+  component: ArticleRoute,
+});
+
+function ArticleEditRoute() {
+  const { articleId } = useParams({ from: '/app/knowledge/$articleId/edit' });
+  return <ArticleEditorPage articleId={Number(articleId)} />;
+}
+
+const articleEditRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: '/knowledge/$articleId/edit',
+  component: () => (
+    <RequireRole allow="staff">
+      <ArticleEditRoute />
+    </RequireRole>
+  ),
+});
+
 const boardRoute = createRoute({
   getParentRoute: () => appRoute,
   path: '/board',
   component: () => (
     <RequireRole allow="staff">
       <BoardPage />
+    </RequireRole>
+  ),
+});
+
+/*
+ * Отчёт считается по всем заявкам организации, поэтому раздел закрыт ролью
+ * сотрудника. Сервер проверяет то же самое: обёртка лишь не показывает
+ * заведомо недоступное (FE-05).
+ */
+const analyticsRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: '/analytics',
+  component: () => (
+    <RequireRole allow="staff">
+      <AnalyticsPage />
     </RequireRole>
   ),
 });
@@ -201,7 +267,13 @@ const routeTree = rootRoute.addChildren([
     // разобрался бы как заявка с идентификатором «new».
     ticketNewRoute,
     ticketDetailRoute,
+    knowledgeRoute,
+    // Статический сегмент раньше параметра — по той же причине, что и у заявок.
+    articleNewRoute,
+    articleRoute,
+    articleEditRoute,
     boardRoute,
+    analyticsRoute,
     notificationsRoute,
     profileRoute,
     adminRoute,

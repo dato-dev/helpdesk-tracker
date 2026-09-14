@@ -52,11 +52,13 @@ HMAC-SHA256: заголовок `X-Helpdesk-Signature` содержит `sha256=
 
  * OpenAPI spec version: 2.1.0
  */
+import type { SLAInCalendarId } from './sLAInCalendarId';
 
 /**
  * Политика SLA.
  */
 export interface SLAIn {
+  calendar_id?: SLAInCalendarId;
   /** */
   first_response_mins: number;
   /**

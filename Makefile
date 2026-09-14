@@ -8,7 +8,7 @@
 .DEFAULT_GOAL := help
 
 .PHONY: help lint fmt fix types test test-fast test-cov openapi openapi-check \
-        security check front-lint front-test front-build front check-all \
+        security k8s-check check front-lint front-test front-build front check-all \
         build-backend build-frontend build-all build-all-macos run-all stop-all devsecops
 
 # --------------------------------------------------------------- проверки ---
@@ -65,12 +65,20 @@ front-build: ## сборка фронтенда
 
 front: front-lint front-test front-build ## все проверки фронтенда
 
+k8s-check: ## манифесты Kubernetes: сборка, структура, checkov (без кластера)
+	@command -v kubectl >/dev/null && kubectl kustomize k8s >/dev/null \
+		&& echo "kustomize: сборка прошла" \
+		|| echo "kubectl не найден — сборка kustomize пропущена"
+	uv run pytest tests/unit/test_k8s_manifests.py -q
+	uvx --python 3.12 --from checkov checkov --directory . --config-file .checkov.yaml \
+		--compact --quiet
+
 # ------------------------------------------------------------------ своды ---
 
 check: lint types test-fast openapi-check security ## backend целиком, без Docker
 	@echo "Проверки backend пройдены"
 
-check-all: lint types test openapi-check security front ## всё, что проверяет CI
+check-all: lint types test openapi-check security k8s-check front ## всё, что проверяет CI
 	@echo "Проверки backend и frontend пройдены"
 
 # ------------------------------------------------------------------ сборка ---

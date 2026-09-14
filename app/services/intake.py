@@ -63,12 +63,16 @@ async def actor_for(db: AsyncSession, user: User) -> CurrentUser:
 
 
 async def ensure_user(
-    db: AsyncSession, email: str, full_name: str | None, *, create: bool
+    db: AsyncSession, email: str, full_name: str | None, *, create: bool, role: str = ROLE_USER
 ) -> User | None:
     """Найти отправителя по адресу, при необходимости заведя запись.
 
     ``None`` означает «неизвестен, и заводить запрещено»: обращение
     отбрасывается вызывающим, а не превращается в заявку без автора.
+
+    ``role`` по умолчанию ``user``: отправитель письма — заявитель. Служебные
+    записи интеграций заводятся с ролью сотрудника, иначе они не видят заявок,
+    к которым им нужно добавить комментарий.
     """
     address = normalize_email(email)
     found = await users_repo.get_by_email(db, address)
@@ -86,9 +90,9 @@ async def ensure_user(
     db.add(user)
     await db.flush()
 
-    role = await users_repo.get_role_by_name(db, ROLE_USER)
-    if role is not None:
-        db.add(UserRole(user_id=user.id, role_id=role.id))
+    assigned = await users_repo.get_role_by_name(db, role)
+    if assigned is not None:
+        db.add(UserRole(user_id=user.id, role_id=assigned.id))
     await db.flush()
 
     logger.info("Канал приёма: заведена учётная запись {user_id}", user_id=str(user.id))

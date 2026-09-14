@@ -5,10 +5,14 @@ from __future__ import annotations
 from fastapi import Depends, FastAPI
 
 from app.api.v1 import (
+    analytics,
     auth,
+    automation,
+    calendars,
     comments,
     events,
     integrations,
+    knowledge,
     notifications,
     providers,
     reference,
@@ -16,6 +20,8 @@ from app.api.v1 import (
     sso,
     teams,
     tickets,
+    trackers,
+    triage,
     users,
     webhooks,
 )
@@ -98,6 +104,35 @@ _TAGS: list[dict[str, object]] = [
             "переписка и журнал изменений. Роль `user` работает только со своими заявками."
         ),
     },
+    {
+        "name": "triage",
+        "description": (
+            "Подсказки по заявке: похожие открытые заявки, разбор классификатором, "
+            "черновик ответа и сводка переписки. Предложения, а не решения: "
+            "применяет и отправляет их человек."
+        ),
+    },
+    {
+        "name": "analytics",
+        "description": (
+            "Отчётность: сводка за период, нагрузка на сотрудников, категории, динамика, "
+            "оценки заявителей и выгрузка в CSV. Отчёты — сотруднику, оценка — заявителю."
+        ),
+    },
+    {
+        "name": "automation",
+        "description": (
+            "Правила автоматизации: триггер, условия, действия и «сухой прогон». "
+            "Заводит их администратор; след применений по заявке виден сотруднику."
+        ),
+    },
+    {
+        "name": "calendars",
+        "description": (
+            "Рабочие календари: часовые пояса, недельное расписание, праздники и переносы. "
+            "По ним считаются сроки SLA. Изменение — администратору."
+        ),
+    },
     {"name": "comments", "description": "Операции над отдельными комментариями."},
     {
         "name": "events",
@@ -141,8 +176,23 @@ _TAGS: list[dict[str, object]] = [
     {
         "name": "integrations",
         "description": (
-            "Приём заявок извне: вебхук Alertmanager и slash-команда Mattermost. "
-            "Каждая проверяет собственный общий секрет, а не токен системы."
+            "Приём заявок извне: вебхук Alertmanager, slash-команда Mattermost и "
+            "вебхуки трекеров задач. Каждая точка проверяет собственный общий "
+            "секрет или подпись, а не токен системы."
+        ),
+    },
+    {
+        "name": "trackers",
+        "description": (
+            "Связь заявок с задачами GitLab, GitHub и Jira. Подключение трекера — "
+            "администратору, связывание конкретной заявки — сотруднику поддержки."
+        ),
+    },
+    {
+        "name": "knowledge",
+        "description": (
+            "База знаний: статьи с историей правок и поиск по ним с русской "
+            "морфологией. Чтение — любому вошедшему, написание — сотруднику."
         ),
     },
     {"name": "users", "description": "Учётные записи и роли. Изменение — администратору."},
@@ -191,13 +241,50 @@ app.include_router(integrations.router, prefix="/api/v1/integrations", tags=["in
 app.include_router(
     tickets.router, prefix="/api/v1/tickets", tags=["tickets"], dependencies=_authenticated
 )
+# Подсказки по заявке живут под тем же префиксом, но отдельным роутером и со
+# своим тегом: это не работа с заявкой, а предложения о ней (M14).
+app.include_router(
+    triage.router, prefix="/api/v1/tickets", tags=["triage"], dependencies=_authenticated
+)
 app.include_router(
     comments.router, prefix="/api/v1/comments", tags=["comments"], dependencies=_authenticated
+)
+
+# Отчёты считаются по всем заявкам и потому закрыты ролью сотрудника; оценку
+# ставит заявитель на своей заявке — проверку делает сервис (M15).
+app.include_router(
+    analytics.router, prefix="/api/v1/analytics", tags=["analytics"], dependencies=_authenticated
+)
+
+# Правила меняют чужие заявки, поэтому заводит их администратор; отдельным
+# методом доступен след применений по заявке — он нужен тому, кто её ведёт (M15).
+app.include_router(
+    automation.router, prefix="/api/v1/automation", tags=["automation"], dependencies=_authenticated
+)
+
+# Календарь читают все, кто видит заявку: по нему видно, почему у неё такой
+# срок. Меняет его администратор — правка расписания меняет сроки всех заявок,
+# созданных после неё (M15).
+app.include_router(
+    calendars.router, prefix="/api/v1/calendars", tags=["calendars"], dependencies=_authenticated
 )
 app.include_router(
     users.router, prefix="/api/v1/users", tags=["users"], dependencies=_authenticated
 )
 app.include_router(users.roles, prefix="/api/v1/roles", tags=["users"], dependencies=_authenticated)
+
+# Настройка подключений закрыта ролью администратора, связывание заявки —
+# сотрудником; общая зависимость поверх этого обязательна, иначе новый маршрут
+# раздела оказался бы открытым по недосмотру (M12).
+app.include_router(
+    trackers.router, prefix="/api/v1/trackers", tags=["trackers"], dependencies=_authenticated
+)
+
+# База знаний открыта любому вошедшему: ответ должен находиться до создания
+# заявки. Видимость ограничивает запрос, а не эндпоинт (M14).
+app.include_router(
+    knowledge.router, prefix="/api/v1/knowledge", tags=["knowledge"], dependencies=_authenticated
+)
 
 # Единственный роутер с собственной проверкой токена вместо общей. Причина не в
 # послаблении: SSE-ответ живёт часами, а общая зависимость всё это время держала

@@ -16,6 +16,8 @@ from app.core.errors import AuthenticationError, PermissionDeniedError
 from app.core.security import TokenError, decode_token
 from app.core.valkey import valkey_dependency
 from app.db.session import SessionLocal
+from app.integrations.embeddings import EmbeddingClient, get_embedding_client
+from app.integrations.llm import Completer, get_completer
 from app.integrations.oidc import OidcClient, get_oidc_client
 from app.repositories import users as users_repo
 from app.schemas.common import DEFAULT_LIMIT, MAX_LIMIT
@@ -140,6 +142,25 @@ async def get_current_user_for_stream(
         return await get_current_user(credentials, db, valkey)
 
 
+async def embedding_dependency() -> AsyncIterator[EmbeddingClient | None]:
+    """Зависимость FastAPI, выдающая клиент эмбеддингов.
+
+    ``None`` означает «поставщик не настроен»: поиск остаётся полнотекстовым.
+    Отдельная зависимость нужна и ради подмены в тестах — поднимать модель
+    ради проверки правил доступа незачем.
+    """
+    yield get_embedding_client()
+
+
+async def completer_dependency() -> AsyncIterator[Completer | None]:
+    """Зависимость FastAPI, выдающая клиент генеративной модели.
+
+    ``None`` означает «поставщик не настроен»: черновик и сводка недоступны, а
+    всё остальное работает как прежде.
+    """
+    yield get_completer()
+
+
 async def oidc_dependency() -> AsyncIterator[OidcClient]:
     """Зависимость FastAPI, выдающая клиент внешних провайдеров.
 
@@ -154,6 +175,8 @@ StreamUserDep = Annotated[CurrentUser, Depends(get_current_user_for_stream)]
 DbDep = Annotated[AsyncSession, Depends(get_db)]
 ValkeyDep = Annotated[Valkey, Depends(valkey_dependency)]
 OidcDep = Annotated[OidcClient, Depends(oidc_dependency)]
+EmbeddingDep = Annotated[EmbeddingClient | None, Depends(embedding_dependency)]
+CompleterDep = Annotated[Completer | None, Depends(completer_dependency)]
 
 
 def require_roles(*allowed: str) -> Callable[[CurrentUser], CurrentUser]:

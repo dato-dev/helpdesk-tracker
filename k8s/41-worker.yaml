@@ -1,0 +1,131 @@
+# Фоновые задачи (M9).
+#
+# Ровно одна реплика и стратегия Recreate. Доставка уведомлений от дублей
+# защищена захватом строки одним UPDATE (ADR-0005), но длинный опрос Telegram
+# второго экземпляра не переживёт: Bot API отдаёт обновление тому, кто попросил
+# первым, и два воркера начнут воровать сообщения друг у друга. По той же
+# причине не RollingUpdate — на время обновления двух воркеров быть не должно
+# (ADR-0019).
+#
+# Service у воркера есть, но только ради метрик: HTTP-API он не обслуживает.
+apiVersion: v1
+kind: Service
+metadata:
+  name: helpdesk-worker-metrics
+  namespace: helpdesk
+  labels:
+    app.kubernetes.io/name: worker
+    app.kubernetes.io/component: worker
+spec:
+  clusterIP: None
+  selector:
+    app.kubernetes.io/name: worker
+  ports:
+    - name: metrics
+      port: 9100
+      targetPort: metrics
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: helpdesk-worker
+  namespace: helpdesk
+  labels:
+    app.kubernetes.io/name: worker
+    app.kubernetes.io/component: worker
+    app.kubernetes.io/part-of: helpdesk-tracker
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: worker
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: worker
+        app.kubernetes.io/component: worker
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9100"
+        prometheus.io/path: "/metrics"
+    spec:
+      serviceAccountName: helpdesk-worker
+      automountServiceAccountToken: false
+      # Воркер завершает текущий проход и выходит по SIGTERM; полминуты хватает
+      # на отправку начатого письма, а дальше его всё равно подберёт повтор.
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: wait-for-postgres
+          image: pgvector/pgvector:pg16
+          command:
+            - sh
+            - -c
+            - until pg_isready -h helpdesk-postgres -p 5432 -U helpdesk; do sleep 2; done
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            runAsUser: 999
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              cpu: 100m
+              memory: 64Mi
+      containers:
+        - name: worker
+          image: dato1/helpdesk-tracker-backend:v2.2.0
+          command: ["helpdesk", "worker"]
+          ports:
+            - name: metrics
+              containerPort: 9100
+          envFrom:
+            - configMapRef:
+                name: helpdesk-config
+            - secretRef:
+                name: helpdesk-secrets
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+          # Порт метрик и есть признак жизни: HTTP-API у воркера нет, но
+          # /metrics он поднимает при старте и отдаёт, пока живы циклы.
+          livenessProbe:
+            httpGet:
+              path: /metrics
+              port: metrics
+            initialDelaySeconds: 20
+            periodSeconds: 20
+            timeoutSeconds: 5
+          readinessProbe:
+            httpGet:
+              path: /metrics
+              port: metrics
+            initialDelaySeconds: 10
+            periodSeconds: 15
+            timeoutSeconds: 5
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 768Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+      volumes:
+        - name: tmp
+          emptyDir: {}

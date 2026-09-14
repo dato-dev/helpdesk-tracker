@@ -1,0 +1,42 @@
+# Сборка манифестов (M9).
+#
+#   kubectl apply -k k8s/
+#
+# Kustomize, а не Helm: различия между стендами здесь — образ, число реплик и
+# класс хранилища, и ради них шаблонизатор со своим языком не нужен (ADR-0019).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: helpdesk
+
+resources:
+  - 00-namespace.yaml
+  - 01-serviceaccounts.yaml
+  - 10-config.yaml
+  - 20-postgres.yaml
+  - 21-valkey.yaml
+  - 30-migrations.yaml
+  - 40-backend.yaml
+  - 41-worker.yaml
+  - 42-frontend.yaml
+  - 50-gateway.yaml
+  - 60-networkpolicies.yaml
+
+# Образец Secret намеренно не входит в сборку: он содержит слово «ЗАМЕНИТЬ»
+# вместо значений, и применённый по недосмотру дал бы систему с предсказуемым
+# ключом подписи токенов (SEC-03).
+
+labels:
+  - includeSelectors: false
+    pairs:
+      app.kubernetes.io/part-of: helpdesk-tracker
+      app.kubernetes.io/managed-by: kustomize
+
+# Версия образов задаётся здесь и только здесь. Конвейер меняет одну строку, и
+# она расходится по всем манифестам; `latest` не используется нигде — иначе
+# «выкатили» и «работает то, что выкатили» перестают совпадать (OPS-07).
+images:
+  - name: dato1/helpdesk-tracker-backend
+    newTag: v2.2.0
+  - name: dato1/helpdesk-tracker-frontend
+    newTag: v2.2.0

@@ -6,6 +6,7 @@
     uv run helpdesk set-password user@example.com
     uv run helpdesk check-config
     uv run helpdesk export-openapi web/openapi.json
+    uv run helpdesk triage-eval
     uv run helpdesk worker
 
 Команда ``create-admin`` решает проблему первой учётной записи: регистрация
@@ -25,7 +26,11 @@ import getpass
 import secrets
 import sys
 from pathlib import Path
+from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 MIN_PASSWORD_LENGTH = 12
 
@@ -204,6 +209,49 @@ def _worker() -> int:
     return run()
 
 
+async def _triage_eval_async(sample: int) -> int:
+    """Оценить качество классификатора на закрытом архиве.
+
+    Скользящий контроль: каждая закрытая заявка по очереди исключается из
+    архива, категория предсказывается по остальным и сравнивается с итоговой.
+    Материал для экспериментальной главы и способ проверить, стоит ли менять
+    порог уверенности: цифры до и после сравнимы, потому что выборка
+    упорядочена, а не случайна.
+    """
+    from app.db.session import SessionLocal  # noqa: PLC0415
+    from app.repositories import reference as reference_repo  # noqa: PLC0415
+    from app.services import triage as service  # noqa: PLC0415
+
+    async with SessionLocal() as db:
+        quality = await service.assess(db, sample=sample)
+        names = {item.id: item.name for item in await reference_repo.list_categories(db)}
+
+    if quality.total == 0:
+        print("В архиве нет закрытых заявок с категорией и посчитанным вектором")  # noqa: T201
+        return 1
+
+    print(f"Выборка: {quality.total} закрытых заявок")  # noqa: T201
+    print(  # noqa: T201
+        f"Покрытие: {quality.coverage:.1%} "
+        f"({quality.answered} предложений, на остальных классификатор промолчал)"
+    )
+    print(f"Совпало с итоговой категорией: {quality.accuracy:.1%}")  # noqa: T201
+    print()  # noqa: T201
+    print(f"{'Категория':<28} {'Точность':>9} {'Полнота':>9} {'F1':>6} {'В выборке':>10}")  # noqa: T201
+    for label, item in quality.per_class.items():
+        name = names.get(label, f"#{label}")
+        print(  # noqa: T201
+            f"{name[:28]:<28} {item.precision:>8.1%} {item.recall:>8.1%} "
+            f"{item.f1:>6.2f} {item.support:>10}"
+        )
+    return 0
+
+
+def _triage_eval(sample: int) -> int:
+    """Синхронная обёртка: argparse не умеет вызывать корутины."""
+    return asyncio.run(_triage_eval_async(sample))
+
+
 def _generate_secret() -> int:
     """Напечатать пригодный для JWT_SECRET ключ."""
     print(secrets.token_urlsafe(48))  # noqa: T201
@@ -230,18 +278,26 @@ def main() -> int:
     export = sub.add_parser("export-openapi", help="Выгрузить схему OpenAPI в файл")
     export.add_argument("path", nargs="?", default="web/openapi.json", help="Куда записать схему")
 
+    triage_eval = sub.add_parser(
+        "triage-eval", help="Оценить качество классификатора на закрытом архиве"
+    )
+    triage_eval.add_argument(
+        "--sample", type=int, default=500, help="Сколько закрытых заявок взять в выборку"
+    )
+
     args = parser.parse_args()
-    if args.command == "create-admin":
-        return _create_admin(args.email)
-    if args.command == "set-password":
-        return _set_password(args.email)
-    if args.command == "check-config":
-        return _check_config()
-    if args.command == "export-openapi":
-        return _export_openapi(args.path)
-    if args.command == "worker":
-        return _worker()
-    return _generate_secret()
+    # Таблица, а не цепочка проверок: она растёт с каждой командой, и ветвление
+    # по строке в конце концов перестаёт читаться.
+    commands: dict[str, Callable[[], int]] = {
+        "create-admin": lambda: _create_admin(args.email),
+        "set-password": lambda: _set_password(args.email),
+        "check-config": _check_config,
+        "export-openapi": lambda: _export_openapi(args.path),
+        "triage-eval": lambda: _triage_eval(args.sample),
+        "worker": _worker,
+        "generate-secret": _generate_secret,
+    }
+    return commands[args.command]()
 
 
 if __name__ == "__main__":

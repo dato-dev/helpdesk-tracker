@@ -8,7 +8,7 @@
   ],
   "timezone": "browser",
   "schemaVersion": 39,
-  "version": 1,
+  "version": 3,
   "refresh": "30s",
   "time": {
     "from": "now-6h",
@@ -615,6 +615,72 @@
         {
           "expr": "sum by (kind) (increase(helpdesk_sla_escalations_total[1h]))",
           "legendFormat": "{{kind}}",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          }
+        }
+      ]
+    },
+    {
+      "id": 16,
+      "title": "Решения классификатора",
+      "type": "timeseries",
+      "description": "Сколько новых заявок разобрал автотриаж (M14). applied — категория проставлена, declined — уверенности не хватило и решение оставлено человеку. Просевшая доля applied означает, что архив перестал отвечать на поток: чаще всего из-за смены справочника категорий.",
+      "gridPos": {
+        "x": 0,
+        "y": 44,
+        "w": 8,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "sum by (outcome) (increase(helpdesk_triage_suggestions_total[1h]))",
+          "legendFormat": "{{outcome}}",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          }
+        }
+      ]
+    },
+    {
+      "id": 17,
+      "title": "Обращения к генеративной модели",
+      "type": "timeseries",
+      "description": "Черновики ответа и сводки переписки (M14). Модель вызывается только нажатием сотрудника, поэтому рост этой метрики — это рост счёта от поставщика. throttled означает, что сотрудник упёрся в свой лимит; failed — что модель не ответила.",
+      "gridPos": {
+        "x": 8,
+        "y": 44,
+        "w": 8,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "sum by (kind, outcome) (increase(helpdesk_llm_requests_total[1h]))",
+          "legendFormat": "{{kind}} · {{outcome}}",
           "refId": "A",
           "datasource": {
             "type": "prometheus",

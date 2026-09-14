@@ -236,7 +236,7 @@ async def publish(db: AsyncSession, valkey: Valkey, context: EventContext) -> li
         return []
 
     with contextlib.suppress(*queue.TRANSPORT_ERRORS):
-        await queue.push_ready(valkey, [item.id for item in items])
+        await queue.NOTIFICATIONS.push_ready(valkey, [item.id for item in items])
 
     logger.info(
         "Событие {event} по заявке #{ticket_id}: поставлено уведомлений — {count}",

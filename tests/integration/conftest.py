@@ -31,7 +31,9 @@ if TYPE_CHECKING:
 
 # Версии совпадают с docker-compose.yaml: тестировать на другой СУБД, чем в
 # бою, — значит проверять не ту систему.
-POSTGRES_IMAGE = "postgres:16"
+# pgvector, а не обычный postgres: миграция M14 создаёт расширение
+# `vector`, которого в стандартном образе нет.
+POSTGRES_IMAGE = "pgvector/pgvector:pg16"
 VALKEY_IMAGE = "valkey/valkey:8-alpine"
 
 # Все тесты каталога требуют Docker и живой базы.

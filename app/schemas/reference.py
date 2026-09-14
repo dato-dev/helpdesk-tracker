@@ -61,6 +61,9 @@ class SLAIn(BaseModel):
     name: Annotated[str, StringConstraints(min_length=2, max_length=100)]
     first_response_mins: Annotated[int, Field(gt=0)]
     resolution_mins: Annotated[int, Field(gt=0)]
+    # Рабочий календарь, в часах которого считается норматив (M15). Пустой
+    # означает круглосуточный отсчёт — поведение до появления календарей.
+    calendar_id: int | None = None
 
 
 class SLAOut(SLAIn):

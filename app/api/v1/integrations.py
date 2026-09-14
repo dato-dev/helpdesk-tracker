@@ -11,6 +11,7 @@
 
 from __future__ import annotations
 
+import json
 from typing import Annotated
 from urllib.parse import parse_qsl
 
@@ -22,13 +23,17 @@ from app.core.deps import DbDep, ValkeyDep
 from app.core.errors import AuthenticationError, RuleViolationError
 from app.domain import secrets as secrets_domain
 from app.domain.alerts import Alert
+from app.integrations.trackers import inbound
+from app.repositories import trackers as trackers_repo
 from app.schemas.integrations import (
     AlertmanagerIn,
     AlertReportOut,
     MattermostCommandOut,
+    TrackerEventOut,
 )
 from app.services import alerts as alerts_service
 from app.services import mattermost as mattermost_service
+from app.services import trackers as trackers_service
 
 router = APIRouter()
 
@@ -141,3 +146,63 @@ async def receive_mattermost_command(
     )
     mattermost_service.verify(command)
     return MattermostCommandOut(text=await mattermost_service.handle(db, valkey, command))
+
+
+# Предел тела вебхука. GitHub присылает документы в десятки килобайт; сотни
+# мегабайт означают не событие, а попытку исчерпать память.
+MAX_WEBHOOK_BYTES = 2 * 1024 * 1024
+
+
+@router.post(
+    "/trackers/{code}",
+    response_model=TrackerEventOut,
+    status_code=status.HTTP_202_ACCEPTED,
+    operation_id="receiveTrackerWebhook",
+    summary="Принять вебхук трекера задач",
+)
+async def receive_tracker_webhook(
+    code: str, request: Request, db: DbDep, valkey: ValkeyDep
+) -> TrackerEventOut:
+    """Применить событие трекера к связанной заявке.
+
+    Соединение опознаётся кодом из адреса, а не числовым идентификатором:
+    последний подсказывает, сколько интеграций заведено, и перебирается. По
+    нему же выбирается разбор: заголовки и способ подтвердить подлинность у
+    трекеров разные, и знает о них только ``integrations.trackers.inbound``.
+
+    Тело читается сырым — до разбора JSON: подпись GitHub считается по байтам, а
+    пересобранный документ отличается от присланного пробелами и порядком
+    ключей.
+
+    Ответ 202, а не 200: событие могло ничего не изменить — например, оказаться
+    нашим же эхом, — и «обработано» было бы неправдой.
+    """
+    connection = await trackers_repo.connection_by_code(db, code)
+    if connection is None or not connection.is_active:
+        # Один ответ на неизвестный код и на отключённое соединение: различать
+        # их значило бы подтверждать существование интеграции перебором.
+        raise AuthenticationError("Трекер не найден")
+
+    body = await request.body()
+    if len(body) > MAX_WEBHOOK_BYTES:
+        raise RuleViolationError("Тело вебхука слишком велико")
+
+    secret = connection.webhook_secret
+    if not secret or not inbound.verify(connection.kind, secret, body, request.headers):
+        logger.warning("Трекер {code}: вебхук не прошёл проверку", code=code)
+        raise AuthenticationError("Вебхук не принят")
+
+    if not inbound.delivery_id(connection.kind, request.headers):
+        # Без идентификатора доставки повтор не отличить от нового события.
+        raise RuleViolationError("Отсутствует идентификатор доставки")
+
+    try:
+        document = json.loads(body)
+    except ValueError as exc:
+        raise RuleViolationError("Тело вебхука не разобрано как JSON") from exc
+    if not isinstance(document, dict):
+        raise RuleViolationError("Тело вебхука не является документом")
+
+    event = inbound.parse(connection.kind, document, request.headers)
+    outcome = await trackers_service.apply_event(db, valkey, connection, event)
+    return TrackerEventOut(outcome=str(outcome))

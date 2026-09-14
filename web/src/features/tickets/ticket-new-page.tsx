@@ -3,7 +3,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import { Controller, useForm } from 'react-hook-form';
+import { Controller, useForm, useWatch } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { z } from 'zod';
 
@@ -22,6 +22,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
+import { TicketHints } from '@/features/tickets/components/ticket-hints';
 import { useReference } from '@/features/tickets/reference';
 
 // Границы повторяют схему `TicketCreate`: тема 5–200 символов, тело от 5.
@@ -65,6 +66,11 @@ export function TicketNewPage() {
     },
   });
 
+  // Текст черновика нужен подсказкам. `useWatch` вместо `watch`: он
+  // перерисовывает только то, что подписано, а не всю форму на каждую букву.
+  const subject = useWatch({ control, name: 'subject' });
+  const body = useWatch({ control, name: 'body' });
+
   const onSubmit = handleSubmit(async (values) => {
     try {
       const created = await createTicket.mutateAsync({ data: values });
@@ -80,6 +86,13 @@ export function TicketNewPage() {
     <div className="flex flex-col gap-6">
       <PageHeader title={t('tickets.createTitle')} />
 
+      {/*
+        * Колонка подсказок появляется, только когда подсказки есть: на стенде
+        * без модели они пусты всегда, и форма не должна ради них ужиматься.
+        * Ширина при этом не скачет по букве — она меняется вместе с самим
+        * появлением карточек.
+        */}
+      <div className="grid gap-6 lg:has-[[data-hints]]:grid-cols-[minmax(0,1fr)_22rem]">
       <Card>
         <CardContent className="pt-5">
           <form onSubmit={(event) => void onSubmit(event)} className="flex flex-col gap-4" noValidate>
@@ -210,6 +223,15 @@ export function TicketNewPage() {
           </form>
         </CardContent>
       </Card>
+
+        {/*
+          * Подсказки сбоку, а не под кнопкой: они должны попадаться на глаза
+          * во время набора, иначе человек увидит их, уже нажав «Создать».
+          */}
+        <aside className="flex flex-col gap-4">
+          <TicketHints subject={subject} body={body} />
+        </aside>
+      </div>
     </div>
   );
 }

@@ -40,6 +40,10 @@ PUBLIC_ROUTES = {
     # Секрет настраивают вместе с самой интеграцией (M13).
     ("POST", "/api/v1/integrations/alertmanager"),
     ("POST", "/api/v1/integrations/mattermost/command"),
+    # Вебхук трекера подписан общим секретом, который выдаётся при создании
+    # интеграции: GitHub о наших токенах не знает и предъявить их не может
+    # (M12).
+    ("POST", "/api/v1/integrations/trackers/{code}"),
     # Служебные эндпоинты: пробы опрашивает Kubernetes, метрики — Prometheus,
     # и ни тот, ни другой не умеют предъявлять токен. Доступ к ним
     # ограничивается на уровне сети (NetworkPolicy, M9).

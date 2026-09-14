@@ -17,7 +17,8 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 from app.core.clock import utcnow
-from app.domain.notifications import NotificationChannel, NotificationStatus, RetryPolicy
+from app.domain.notifications import NotificationChannel, NotificationStatus
+from app.domain.retry import RetryPolicy
 from app.integrations.base import Delivery, DeliveryError, PermanentDeliveryError
 from app.repositories import notifications as repo
 from app.services import queue
@@ -65,7 +66,7 @@ async def _enqueue(db: AsyncSession, valkey: Valkey, **extra: Any) -> Notificati
     """Поставить уведомление и в базу, и в очередь готовых."""
     notification = await factories.create_notification(db, **extra)
     await db.commit()
-    await queue.push_ready(valkey, [notification.id])
+    await queue.NOTIFICATIONS.push_ready(valkey, [notification.id])
     return notification
 
 
@@ -95,7 +96,7 @@ async def test_queue_is_emptied_after_delivery(pg_session: AsyncSession, pg_valk
     """Доставленное уведомление в очереди не остаётся."""
     await _enqueue(pg_session, pg_valkey)
     await worker.dispatch_batch(pg_session, pg_valkey, _Recorder(), policy=POLICY, batch_size=10)
-    assert await queue.depth(pg_valkey) == (0, 0)
+    assert await queue.NOTIFICATIONS.depth(pg_valkey) == (0, 0)
 
 
 # --- Захват при конкуренции ------------------------------------------------- #
@@ -142,7 +143,7 @@ async def test_temporary_failure_schedules_retry(
     assert notification.status is NotificationStatus.ERROR
     assert notification.attempts == 1
     assert notification.next_attempt_at is not None
-    ready, delayed = await queue.depth(pg_valkey)
+    ready, delayed = await queue.NOTIFICATIONS.depth(pg_valkey)
     assert (ready, delayed) == (0, 1)
 
 
@@ -159,9 +160,9 @@ async def test_due_retry_returns_to_queue(pg_session: AsyncSession, pg_valkey: V
 
     # Момент в будущем: ждать реальную секунду в тесте незачем — важно правило
     # «переносим то, чей срок наступил», а не точность таймера.
-    promoted = await queue.promote_due(pg_valkey, utcnow().timestamp() + 60, limit=10)
+    promoted = await queue.NOTIFICATIONS.promote_due(pg_valkey, utcnow().timestamp() + 60, limit=10)
     assert promoted == [notification.id]
-    assert await queue.depth(pg_valkey) == (1, 0)
+    assert await queue.NOTIFICATIONS.depth(pg_valkey) == (1, 0)
 
 
 async def test_retry_eventually_succeeds(pg_session: AsyncSession, pg_valkey: Valkey) -> None:
@@ -170,7 +171,7 @@ async def test_retry_eventually_succeeds(pg_session: AsyncSession, pg_valkey: Va
     senders = _Recorder(error=DeliveryError("временный сбой"), fail_times=1)
 
     await worker.dispatch_batch(pg_session, pg_valkey, senders, policy=POLICY, batch_size=10)
-    await queue.promote_due(pg_valkey, utcnow().timestamp() + 60, limit=10)
+    await queue.NOTIFICATIONS.promote_due(pg_valkey, utcnow().timestamp() + 60, limit=10)
     await worker.dispatch_batch(pg_session, pg_valkey, senders, policy=POLICY, batch_size=10)
 
     await pg_session.refresh(notification)
@@ -187,12 +188,12 @@ async def test_attempts_exhaust_into_dead_letter(
 
     for _ in range(POLICY.max_attempts):
         await worker.dispatch_batch(pg_session, pg_valkey, senders, policy=POLICY, batch_size=10)
-        await queue.promote_due(pg_valkey, utcnow().timestamp() + 600, limit=10)
+        await queue.NOTIFICATIONS.promote_due(pg_valkey, utcnow().timestamp() + 600, limit=10)
 
     await pg_session.refresh(notification)
     assert notification.status is NotificationStatus.DEAD
     assert notification.attempts == POLICY.max_attempts
-    assert await queue.dead_letters(pg_valkey) == [notification.id]
+    assert await queue.NOTIFICATIONS.dead_letters(pg_valkey) == [notification.id]
 
 
 async def test_permanent_failure_skips_retries(pg_session: AsyncSession, pg_valkey: Valkey) -> None:
@@ -209,7 +210,7 @@ async def test_permanent_failure_skips_retries(pg_session: AsyncSession, pg_valk
     await pg_session.refresh(notification)
     assert notification.status is NotificationStatus.DEAD
     assert notification.attempts == 1
-    assert await queue.depth(pg_valkey) == (0, 0)
+    assert await queue.NOTIFICATIONS.depth(pg_valkey) == (0, 0)
 
 
 async def test_dead_notification_is_kept_for_analysis(
@@ -246,7 +247,7 @@ async def test_stuck_notification_is_reclaimed(pg_session: AsyncSession, pg_valk
     notification = await _enqueue(pg_session, pg_valkey)
     # Воспроизводим ровно то, что делает воркер: вынул идентификатор из очереди,
     # захватил запись — и на этом умер.
-    await queue.pop_ready(pg_valkey, 10)
+    await queue.NOTIFICATIONS.pop_ready(pg_valkey, 10)
     claimed = await repo.claim(pg_session, notification.id)
     assert claimed is not None
     claimed.updated_at = utcnow() - timedelta(hours=1)
@@ -259,7 +260,7 @@ async def test_stuck_notification_is_reclaimed(pg_session: AsyncSession, pg_valk
     assert moved >= 1
     await pg_session.refresh(notification)
     assert notification.status is NotificationStatus.QUEUED
-    assert await queue.pop_ready(pg_valkey, 10) == [notification.id]
+    assert await queue.NOTIFICATIONS.pop_ready(pg_valkey, 10) == [notification.id]
 
 
 async def test_orphan_row_is_returned_to_queue(pg_session: AsyncSession, pg_valkey: Valkey) -> None:
@@ -274,7 +275,7 @@ async def test_orphan_row_is_returned_to_queue(pg_session: AsyncSession, pg_valk
 
     await worker.maintain(pg_session, pg_valkey, claim_timeout=timedelta(minutes=5), batch_size=10)
 
-    assert await queue.pop_ready(pg_valkey, 10) == [notification.id]
+    assert await queue.NOTIFICATIONS.pop_ready(pg_valkey, 10) == [notification.id]
 
 
 async def test_fresh_notification_is_not_treated_as_orphan(
@@ -287,5 +288,5 @@ async def test_fresh_notification_is_not_treated_as_orphan(
     await _enqueue(pg_session, pg_valkey)
     await worker.maintain(pg_session, pg_valkey, claim_timeout=timedelta(minutes=5), batch_size=10)
 
-    ready, _ = await queue.depth(pg_valkey)
+    ready, _ = await queue.NOTIFICATIONS.depth(pg_valkey)
     assert ready == 1
