@@ -1,0 +1,57 @@
+# Стенд нагрузочного тестирования. Подключается поверх основного файла:
+#   docker compose -p helpdesk-loadtest -f docker-compose.yaml -f loadtest/compose.loadtest.yaml ...
+# Отдельное имя проекта даёт отдельные тома и сеть: рабочий стек не затрагивается.
+# Порты наружу не публикуются, k6 ходит к бэкенду внутри сети compose.
+services:
+  migrations:
+    container_name: !reset null
+    environment:
+      # В основном файле пароль базы для миграций записан строкой; здесь он берётся
+      # из окружения, как у самого бэкенда.
+      - DATABASE_URL=postgresql+psycopg://helpdesk:${POSTGRES_PASSWORD}@postgres:5432/helpdesk
+
+  helpdesk-tracker-backend:
+    # Без фиксированного имени сервис можно масштабировать: --scale helpdesk-tracker-backend=2.
+    container_name: !reset null
+    ports: !reset []
+    # Стендовый файл переменных вместо рабочего .env: прогон не трогает ваши настройки.
+    env_file: !override
+      - loadtest/.env.loadtest
+    environment:
+      # Входы выполняются до начала нагрузки; ограничитель рассчитан на живых людей,
+      # а не на полсотни учётных записей стенда с одного адреса.
+      - LOGIN_RATE_LIMIT_ATTEMPTS=1000
+      - LOG_LEVEL=WARNING
+      - DATABASE_POOL_SIZE=20
+
+  helpdesk-tracker-worker:
+    container_name: !reset null
+    env_file: !override
+      - loadtest/.env.loadtest
+
+  helpdesk-tracker-frontend:
+    container_name: !reset null
+    ports: !reset []
+
+  postgres:
+    container_name: !reset null
+    ports: !reset []
+    command: ["postgres", "-c", "max_connections=200", "-c", "shared_buffers=512MB"]
+
+  valkey:
+    container_name: !reset null
+    ports: !reset []
+
+  k6:
+    image: grafana/k6:1.3.0
+    profiles: ["loadtest"]
+    working_dir: /work
+    volumes:
+      - ./loadtest:/work/loadtest
+    environment:
+      - BASE_URL=http://helpdesk-tracker-backend:8000
+      - RESULTS_DIR=/work/loadtest/results
+      - LOADTEST_PASSWORD=${LOADTEST_PASSWORD:-loadtest-Passw0rd-stand}
+    depends_on:
+      helpdesk-tracker-backend:
+        condition: service_healthy
